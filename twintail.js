@@ -2,10 +2,15 @@
 (function (root) {
   "use strict";
   const storageKey = "ephone.twintail.v5";
-  let settings = { enabled: true, chatStream: false };
+  let settings = { enabled: true, chatStream: false, advanced: false };
   try { Object.assign(settings, JSON.parse(root.localStorage.getItem(storageKey))); } catch {}
   const active = new Set();
   let last = null, clock;
+
+  function send(forward, url, options, label) {
+    if (!settings.enabled || !settings.advanced || !root.EPhoneTwinTailControls) return forward(url, options);
+    return root.EPhoneTwinTailControls.send(forward, url, options, label);
+  }
 
   // Parse at the end of each balanced object, even if the final array bracket
   // never arrives. Quoted brackets and escaped quotes may span network chunks.
@@ -94,7 +99,7 @@
     return target.href;
   }
   async function chat(response, signal, label, streaming) {
-    if (!streaming && !(settings.enabled && /text\/event-stream/i.test(response.headers.get("content-type") || ""))) return response.json();
+    if (!streaming && !(settings.enabled && /text\/event-stream/i.test(response.headers?.get("content-type") || ""))) return response.json();
     const out = await read(response, { signal, waitForEOF: true, extractText: root.ephoneChatResponse.extractText }, label);
     signal?.throwIfAborted();
     if (out.providerError) throw new Error(out.error || out.providerError.message);
@@ -105,22 +110,36 @@
   function mount() {
     const doc = root.document;
     const enabled = doc.getElementById("twintail-enabled"), stream = doc.getElementById("twintail-chat");
+    const advanced = doc.getElementById("twintail-advanced"), open = doc.getElementById("twintail-open");
     if (!enabled || !stream) return;
-    const sync = () => { enabled.checked = !!settings.enabled; stream.checked = !!settings.chatStream; stream.disabled = !enabled.checked; };
+    const sync = () => {
+      enabled.checked = !!settings.enabled;
+      stream.checked = !!settings.chatStream; stream.disabled = !enabled.checked;
+      advanced.checked = !!settings.advanced; advanced.disabled = !enabled.checked;
+    };
     sync();
-    for (const [element, field] of [[enabled, "enabled"], [stream, "chatStream"]]) element.onchange = () => {
+    for (const [element, field] of [[enabled, "enabled"], [stream, "chatStream"], [advanced, "advanced"]]) element.onchange = () => {
       settings[field] = element.checked;
       try { root.localStorage.setItem(storageKey, JSON.stringify(settings)); } catch {}
       sync();
     };
+    open.onclick = () => root.EPhoneTwinTailControls.openPanel();
     const dialog = doc.getElementById("twintail-dialog");
     doc.getElementById("twintail-view").onclick = () => {
-      dialog.querySelector("textarea").value = last?.raw || ""; dialog.showModal();
+      showRecovered(last?.raw || "");
     };
     dialog.querySelector("button").onclick = () => dialog.close();
     dialog.onclose = () => { dialog.querySelector("textarea").value = ""; };
     show();
   }
-  root.EPhoneTwinTail = { arrayDecoder, read, chat, nativeUrl, get chatStream() { return !!(settings.enabled && settings.chatStream); } };
+  function showRecovered(text) {
+    const dialog = root.document.getElementById("twintail-dialog");
+    dialog.querySelector("textarea").value = text;
+    if (!dialog.open) dialog.showModal();
+    return { ok: true, chars: text.length };
+  }
+  root.EPhoneTwinTail = { arrayDecoder, read, chat, nativeUrl, send, showRecovered,
+    get advanced() { return !!(settings.enabled && settings.advanced); },
+    get chatStream() { return !!(settings.enabled && settings.chatStream); } };
   if (root.document) mount();
 })(typeof window === "undefined" ? globalThis : window);

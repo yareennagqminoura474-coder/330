@@ -125,6 +125,7 @@ function appHarness() {
     },
   };
   vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync("twintail.js", "utf8"), sandbox);
   vm.runInContext(source.slice(source.indexOf("function _0x161a()"), source.indexOf("function setLanguage")) +
     source.slice(0, source.indexOf("function startServiceWorkerHeartbeat")), sandbox);
   sandbox._0x3ce505 = sandbox._0x14a8;

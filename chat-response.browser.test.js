@@ -166,15 +166,25 @@ const { chromium } = require("playwright-core");
     }
     await page.evaluate(() => window.showScreen("api-settings-screen"));
     await page.locator("#twintail-chat").check();
+    await page.locator("#twintail-advanced").check();
+    await page.locator("#twintail-open").click();
+    await page.locator("#twintail-qq-level").selectOption("low");
+    await page.locator("#twintail-close").click();
     await page.reload({ waitUntil: "domcontentloaded" }); await page.waitForFunction(() => window.ephoneAppReady);
     assert.equal(await page.evaluate(() => window.EPhoneTwinTail.chatStream), true);
     for (const id of ["reply-person", "reply-watch"]) {
       const visible = "双马尾接收完整回复。";
       const sse = "data: " + JSON.stringify(gemini(json([header, reply(visible)]))) + "\n\ndata: [DONE]\n\n";
-      assert.equal((await generate(id, [{ sse }])).length, 1);
+      const requests = await generate(id, [{ sse }]);
+      assert.equal(requests.length, 1);
+      assert.equal(requests[0].generationConfig.thinkingConfig.thinkingLevel, "LOW");
       assert.ok(await page.evaluate(async ({ id, visible }) => (await window.db.chats.get(id)).history.some(item => item.content === visible), { id, visible }));
     }
     await page.evaluate(() => window.showScreen("api-settings-screen"));
+    await page.locator("#twintail-open").click();
+    assert.match(await page.locator("#twintail-history").textContent(), /QQ 观看模式/);
+    assert.match(await page.locator("#twintail-history").textContent(), /QQ 回复/);
+    await page.locator("#twintail-close").click();
     await page.locator("#twintail-view").click();
     assert.match(await page.locator("#twintail-body").inputValue(), /双马尾接收完整回复/);
     assert.doesNotMatch(await page.locator("#twintail-body").inputValue(), /hidden thoughts/);

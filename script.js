@@ -7752,7 +7752,18 @@ function _ephoneIsLoopbackApi(_ephoneUrl) {
     return host === "localhost" || host.endsWith(".localhost") || host === "[::1]" || /^127\.(?:\d{1,3}\.){2}\d{1,3}$/.test(host);
   } catch { return false; }
 }
+function _ephoneNativeTextFetch(url, options) {
+  return window.EPhoneTwinTail.send(fetch, url, options);
+}
 async function _ephoneApiFetch(_ephoneUrl, _ephoneOptions = {}) {
+  const ephoneTwinTail = _ephoneOptions.ephoneTwinTail;
+  let options = _ephoneOptions;
+  if (ephoneTwinTail !== undefined) { options = { ...options }; delete options.ephoneTwinTail; }
+  if (window.EPhoneTwinTail?.advanced)
+    return window.EPhoneTwinTail.send(_ephoneSendApi, _ephoneUrl, options, ephoneTwinTail);
+  return _ephoneSendApi(_ephoneUrl, options);
+}
+async function _ephoneSendApi(_ephoneUrl, _ephoneOptions = {}) {
   const _ephoneMethod = String(_ephoneOptions.method || "GET").toUpperCase();
   const _ephoneCapacitor = window.Capacitor;
   const _ephoneNativeHttp =
@@ -18259,6 +18270,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       _0x235416.push({ role: "user", content: "请按以上人设、人物关系及当前时间，从最后一条消息继续推进剧情；不要复述已有消息。" });
       const _ephoneNySpectatorSystem = _0x404106 + (await window.EPhoneNY?.prompt(_0x326f3d) || "");
       _ephoneSpectatorController.signal.throwIfAborted();
+      const twinTailScope = "QQ 观看模式";
       const _ephoneSpectatorComplete = await window.ephoneChatResponse.complete(async () => {
         const streamReply = window.EPhoneTwinTail.chatStream;
         const _ephoneContextRequest = window.ephoneRequestContext?.start(_0x24f906, _0x326f3d.id, _0x45d813, 1) || { finish: async (raw) => raw };
@@ -18267,14 +18279,15 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
           _0x13b518;
         if (_0x4799c0) {
           let _0x29aa1f = _0x20e281(_0x45d813, _0x570fe9, _ephoneNySpectatorSystem, _ephoneRequestMessages);
-          _0x13b518 = await fetch(window.EPhoneTwinTail.nativeUrl(_0x29aa1f[_0xd07074(0x863)], streamReply), {
+          _0x13b518 = await window.EPhoneTwinTail.send(fetch, window.EPhoneTwinTail.nativeUrl(_0x29aa1f[_0xd07074(0x863)], streamReply), {
             ..._0x29aa1f.data, signal: _ephoneSpectatorController.signal, ephoneContextRequest: _ephoneContextRequest,
-          });
+          }, twinTailScope);
         } else
           _0x13b518 = await _ephoneApiFetch(
             _ephoneBuildApiEndpoint(_0x4dfdb5, "chat/completions"),
             {
             method: "POST",
+            ephoneTwinTail: twinTailScope,
             signal: _ephoneSpectatorController.signal,
             ephoneContextRequest: _ephoneContextRequest,
             headers: {
@@ -18595,7 +18608,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
           let _0x2da6b5 = _0x20e281(_0x1d2298, _0xdbefc3, _0x5b53db, _0x33ad93),
             _0x3db882 = _0x275228 === GEMINI_API_URL;
           const _0x42e513 = _0x3db882
-            ? await fetch(
+            ? await _ephoneNativeTextFetch(
                 _0x2da6b5[_0x25f1e5(0x863)],
                 _0x2da6b5[_0x25f1e5(0x739)],
               )
@@ -18746,7 +18759,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
               { role: _0x25f1e5(0x16b1), content: _0x25f1e5(0xff8) },
             ]);
           const _0x531c96 = _0x2b7ddb
-            ? await fetch(
+            ? await _ephoneNativeTextFetch(
                 _0x2a2a96[_0x25f1e5(0x863)],
                 _0x2a2a96[_0x25f1e5(0x739)],
               )
@@ -20952,6 +20965,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
         });
       }
       const _ephoneNyReplySystem = _0x539674 + (await window.EPhoneNY?.prompt(_0x5b16cb) || "");
+      const twinTailScope = "QQ 回复";
       const _ephoneCompleteReply = await window.ephoneChatResponse.complete(async () => {
         const streamReply = window.EPhoneTwinTail.chatStream;
         const _ephoneContextRequest = window.ephoneRequestContext?.start(_0x24f906, _0x5b16cb.id, _0x1d2298, 1) || { finish: async (raw) => raw };
@@ -20962,11 +20976,12 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
         try {
           if (_0x25b2a9?.data) { _0x25b2a9.data.signal = _0xephoneController.signal; _0x25b2a9.data.ephoneContextRequest = _ephoneContextRequest; }
           _0x114828 = _0x401894
-            ? await fetch(window.EPhoneTwinTail.nativeUrl(_0x25b2a9[_0x25f1e5(0x863)], streamReply), _0x25b2a9["data"])
+            ? await window.EPhoneTwinTail.send(fetch, window.EPhoneTwinTail.nativeUrl(_0x25b2a9[_0x25f1e5(0x863)], streamReply), _0x25b2a9["data"], twinTailScope)
             : await _ephoneApiFetch(
                 _ephoneBuildApiEndpoint(_0x275228, "chat/completions"),
                 {
                 method: "POST",
+                ephoneTwinTail: twinTailScope,
                 signal: _0xephoneController.signal,
                 ephoneContextRequest: _ephoneContextRequest,
                 headers: {
@@ -25360,7 +25375,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       let _0x103c87 = _0x1cefdd[_0x33c8b8(0x1507)](_0x33c8b8(0x1ad7)),
         _0x357ea7 = _0x20e281(_0x15e930, _0x64f45, _0x1cbaa3, _0x2c9398);
       const _0x2078b2 = _0x103c87
-        ? await fetch(_0x357ea7["url"], _0x357ea7["data"])
+        ? await _ephoneNativeTextFetch(_0x357ea7["url"], _0x357ea7["data"])
         : await _ephoneApiFetch(
             _ephoneBuildApiEndpoint(_0x1cefdd, "chat/completions"),
             {
@@ -26039,7 +26054,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       let _0x3621fc = _0x21b7d9 === GEMINI_API_URL,
         _0x284c6d = _0x20e281(_0x4c54f8, _0x1faced, _0x1c0db6, _0x1818b6);
       const _0x221aef = _0x3621fc
-        ? await fetch(_0x284c6d[_0x416b4d(0x863)], _0x284c6d[_0x416b4d(0x739)])
+        ? await _ephoneNativeTextFetch(_0x284c6d[_0x416b4d(0x863)], _0x284c6d[_0x416b4d(0x739)])
         : await _ephoneApiFetch(
             _ephoneBuildApiEndpoint(_0x21b7d9, "chat/completions"),
             {
@@ -26960,7 +26975,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       let _0x4163da = _0x35af60 === GEMINI_API_URL,
         _0x3d7b06 = _0x20e281(_0x552a0b, _0x4819ae, _0x495467, _0x52dd89);
       const _0x4747e1 = _0x4163da
-        ? await fetch(_0x3d7b06["url"], _0x3d7b06[_0x5f56f6(0x739)])
+        ? await _ephoneNativeTextFetch(_0x3d7b06["url"], _0x3d7b06[_0x5f56f6(0x739)])
         : await _ephoneApiFetch(
             _ephoneBuildApiEndpoint(_0x35af60, "chat/completions"),
             {
@@ -29337,7 +29352,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       let _0x397086 = _0x57cec5 === GEMINI_API_URL,
         _0x174f2b = _0x20e281(_0x1b24ae, _0x5ce1a6, _0x48a65b, _0x30d78d);
       const _0x862327 = _0x397086
-        ? await fetch(_0x174f2b[_0x30571f(0x863)], _0x174f2b[_0x30571f(0x739)])
+        ? await _ephoneNativeTextFetch(_0x174f2b[_0x30571f(0x863)], _0x174f2b[_0x30571f(0x739)])
         : await _ephoneApiFetch(
             _ephoneBuildApiEndpoint(_0x57cec5, "chat/completions"),
             {
@@ -29979,7 +29994,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       let _0x6cb350 = _0x3a7588 === GEMINI_API_URL,
         _0x31d3c3 = _0x20e281(_0x2f61c2, _0x127ec3, _0x75f222, _0x412052);
       const _0x2dee6d = _0x6cb350
-        ? await fetch(_0x31d3c3[_0x5d8a7b(0x863)], _0x31d3c3[_0x5d8a7b(0x739)])
+        ? await _ephoneNativeTextFetch(_0x31d3c3[_0x5d8a7b(0x863)], _0x31d3c3[_0x5d8a7b(0x739)])
         : await _ephoneApiFetch(
             _ephoneBuildApiEndpoint(_0x3a7588, "chat/completions"),
             {
@@ -32225,7 +32240,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
           { role: _0x3511e2(0x16b1), content: _0x3511e2(0x113f) },
         ]);
       const _0x37b3ac = _0x38af5c
-        ? await fetch(_0xb36444[_0x3511e2(0x863)], _0xb36444[_0x3511e2(0x739)])
+        ? await _ephoneNativeTextFetch(_0xb36444[_0x3511e2(0x863)], _0xb36444[_0x3511e2(0x739)])
         : await _ephoneApiFetch(
             _ephoneBuildApiEndpoint(_0x35cde9, "chat/completions"),
             {
@@ -32687,7 +32702,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
           { role: "user", content: _0x47ad0a(0xdf8) },
         ]);
       const _0x2b1fc5 = _0x19eec3
-        ? await fetch(_0x5a23eb["url"], _0x5a23eb[_0x47ad0a(0x739)])
+        ? await _ephoneNativeTextFetch(_0x5a23eb["url"], _0x5a23eb[_0x47ad0a(0x739)])
         : await _ephoneApiFetch(
             _ephoneBuildApiEndpoint(_0x550638, "chat/completions"),
             {
@@ -33024,7 +33039,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
           { role: _0x5b9aea(0x16b1), content: _0x5b9aea(0x113f) },
         ]);
       const _0x4f8dde = _0x5c6d13
-        ? await fetch(_0x4ec18a["url"], _0x4ec18a["data"])
+        ? await _ephoneNativeTextFetch(_0x4ec18a["url"], _0x4ec18a["data"])
         : await _ephoneApiFetch(
             _ephoneBuildApiEndpoint(_0x1bd7d4, "chat/completions"),
             {
@@ -37857,7 +37872,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       let _0x5ee993 = _0xb4e835 === GEMINI_API_URL,
         _0x10443e = _0x20e281(_0x599322, _0x379c8c, _0x38bd6d, _0x1feb17);
       const _0x33ffbc = _0x5ee993
-        ? await fetch(_0x10443e[_0x5e36a5(0x863)], _0x10443e[_0x5e36a5(0x739)])
+        ? await _ephoneNativeTextFetch(_0x10443e[_0x5e36a5(0x863)], _0x10443e[_0x5e36a5(0x739)])
         : await _ephoneApiFetch(
             _ephoneBuildApiEndpoint(_0xb4e835, "chat/completions"),
             {
@@ -40199,7 +40214,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       let _0x57c71e = _0x307cbf[_0x55472b(0x1507)](_0x55472b(0x1ad7)),
         _0x3b5746 = _0x20e281(_0x2eaed1, _0x4794bd, _0x2ac20c, _0x199dde);
       const _0x275f4b = _0x57c71e
-        ? await fetch(_0x3b5746[_0x55472b(0x863)], _0x3b5746[_0x55472b(0x739)])
+        ? await _ephoneNativeTextFetch(_0x3b5746[_0x55472b(0x863)], _0x3b5746[_0x55472b(0x739)])
         : await _ephoneApiFetch(
             _ephoneBuildApiEndpoint(_0x307cbf, "chat/completions"),
             {
@@ -40335,7 +40350,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       let _0x4dcfd6 = _0x1dac61[_0x361ce9(0x1507)]("generativelanguage"),
         _0x3ac17e = _0x20e281(_0x94affb, _0x169394, _0x164952, _0x615a4f);
       const _0x4e0cd8 = _0x4dcfd6
-        ? await fetch(_0x3ac17e[_0x361ce9(0x863)], _0x3ac17e["data"])
+        ? await _ephoneNativeTextFetch(_0x3ac17e[_0x361ce9(0x863)], _0x3ac17e["data"])
         : await _ephoneApiFetch(
             _ephoneBuildApiEndpoint(_0x1dac61, "chat/completions"),
             {
@@ -40789,7 +40804,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       let _0x1b025d = _0x2c2aa7[_0x339091(0x1507)](_0x339091(0x1ad7)),
         _0x58b32a = _0x20e281(_0xe4cda1, _0x7fe09f, _0x581d5c, _0x208349);
       const _0x42740a = _0x1b025d
-        ? await fetch(_0x58b32a["url"], _0x58b32a[_0x339091(0x739)])
+        ? await _ephoneNativeTextFetch(_0x58b32a["url"], _0x58b32a[_0x339091(0x739)])
         : await _ephoneApiFetch(
             _ephoneBuildApiEndpoint(_0x2c2aa7, "chat/completions"),
             {
@@ -40982,7 +40997,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       let _0x4420dc = _0x295bed["includes"](_0x2baa95(0x1ad7)),
         _0x24e2e5 = _0x20e281(_0x1d8182, _0x2431b1, _0x5ae470, _0x19246c);
       const _0x41e621 = _0x4420dc
-        ? await fetch(_0x24e2e5["url"], _0x24e2e5[_0x2baa95(0x739)])
+        ? await _ephoneNativeTextFetch(_0x24e2e5["url"], _0x24e2e5[_0x2baa95(0x739)])
         : await _ephoneApiFetch(
             _ephoneBuildApiEndpoint(_0x295bed, "chat/completions"),
             {
@@ -41457,7 +41472,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       let _0x585142 = _0x28cc22[_0x4b8623(0x1507)](_0x4b8623(0x1ad7)),
         _0x3e212d = _0x20e281(_0x2dc3b5, _0xc62cdc, _0x3812da, _0x241fb9);
       const _0x4c1d8b = _0x585142
-        ? await fetch(_0x3e212d[_0x4b8623(0x863)], _0x3e212d[_0x4b8623(0x739)])
+        ? await _ephoneNativeTextFetch(_0x3e212d[_0x4b8623(0x863)], _0x3e212d[_0x4b8623(0x739)])
         : await _ephoneApiFetch(
             _ephoneBuildApiEndpoint(_0x28cc22, "chat/completions"),
             {
@@ -41679,7 +41694,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       let _0x1f1fbd = _0x1a5cb6[_0x570d21(0x1507)](_0x570d21(0x1ad7)),
         _0x432d4e = _0x20e281(_0x27671e, _0x3a4b77, _0x78b473, _0x14f0f3);
       const _0x1c5383 = _0x1f1fbd
-        ? await fetch(_0x432d4e["url"], _0x432d4e["data"])
+        ? await _ephoneNativeTextFetch(_0x432d4e["url"], _0x432d4e["data"])
         : await _ephoneApiFetch(
             _ephoneBuildApiEndpoint(_0x1a5cb6, "chat/completions"),
             {
@@ -41956,7 +41971,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       let _0x45d705 = _0x26b0ca[_0x39c7c6(0x1507)]("generativelanguage"),
         _0x1b2a1a = _0x20e281(_0x5ab3c4, _0x2d74c0, _0x36e680, _0x1e693d);
       const _0x3a6abb = _0x45d705
-        ? await fetch(_0x1b2a1a[_0x39c7c6(0x863)], _0x1b2a1a[_0x39c7c6(0x739)])
+        ? await _ephoneNativeTextFetch(_0x1b2a1a[_0x39c7c6(0x863)], _0x1b2a1a[_0x39c7c6(0x739)])
         : await _ephoneApiFetch(
             _ephoneBuildApiEndpoint(_0x26b0ca, "chat/completions"),
             {
@@ -42183,7 +42198,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       let _0x43064a = _0x381adb[_0x554829(0x1507)](_0x554829(0x1ad7)),
         _0x59d799 = _0x20e281(_0x4baebe, _0x596f7b, _0x2ccef7, _0x27b20f);
       const _0x441141 = _0x43064a
-        ? await fetch(_0x59d799[_0x554829(0x863)], _0x59d799[_0x554829(0x739)])
+        ? await _ephoneNativeTextFetch(_0x59d799[_0x554829(0x863)], _0x59d799[_0x554829(0x739)])
         : await _ephoneApiFetch(
             _ephoneBuildApiEndpoint(_0x381adb, "chat/completions"),
             {
@@ -42361,7 +42376,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       let _0x347921 = _0x34319a[_0x1aa7ab(0x1507)](_0x1aa7ab(0x1ad7)),
         _0x59615e = _0x20e281(_0x11891e, _0x1e860c, _0xd3fc5d, _0x52cd29);
       const _0x55f650 = _0x347921
-        ? await fetch(_0x59615e["url"], _0x59615e[_0x1aa7ab(0x739)])
+        ? await _ephoneNativeTextFetch(_0x59615e["url"], _0x59615e[_0x1aa7ab(0x739)])
         : await _ephoneApiFetch(
             _ephoneBuildApiEndpoint(_0x34319a, "chat/completions"),
             {
@@ -42568,7 +42583,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       let _0xf7a296 = _0x5c488c["includes"](_0x5a12b0(0x1ad7)),
         _0x54f235 = _0x20e281(_0x4ecac1, _0xd65227, _0x37b99a, _0x46e79b);
       const _0x565e79 = _0xf7a296
-        ? await fetch(_0x54f235[_0x5a12b0(0x863)], _0x54f235[_0x5a12b0(0x739)])
+        ? await _ephoneNativeTextFetch(_0x54f235[_0x5a12b0(0x863)], _0x54f235[_0x5a12b0(0x739)])
         : await _ephoneApiFetch(
             _ephoneBuildApiEndpoint(_0x5c488c, "chat/completions"),
             {
@@ -42736,7 +42751,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       let _0x1b6804 = _0x529596["includes"](_0x144912(0x1ad7)),
         _0x588acc = _0x20e281(_0xf03538, _0x295dcc, _0x6073a5, _0xb1be01);
       const _0x1af684 = _0x1b6804
-        ? await fetch(_0x588acc["url"], _0x588acc["data"])
+        ? await _ephoneNativeTextFetch(_0x588acc["url"], _0x588acc["data"])
         : await _ephoneApiFetch(
             _ephoneBuildApiEndpoint(_0x529596, "chat/completions"),
             {
@@ -42993,7 +43008,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       let _0x18512e = _0x2b0a26[_0x2a5efb(0x1507)](_0x2a5efb(0x1ad7)),
         _0x11b8fd = _0x20e281(_0x4b5174, _0x327d6d, _0x59efc2, _0x35d16f);
       const _0x4c9196 = _0x18512e
-        ? await fetch(_0x11b8fd[_0x2a5efb(0x863)], _0x11b8fd[_0x2a5efb(0x739)])
+        ? await _ephoneNativeTextFetch(_0x11b8fd[_0x2a5efb(0x863)], _0x11b8fd[_0x2a5efb(0x739)])
         : await _ephoneApiFetch(
             _ephoneBuildApiEndpoint(_0x2b0a26, "chat/completions"),
             {
@@ -43591,7 +43606,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       let _0x1ad090 = _0xd3ba4c[_0x3b9612(0x1507)]("generativelanguage"),
         _0x3bc005 = _0x20e281(_0x522e1e, _0x373f05, _0x4546d8, _0x5e834a);
       const _0x40cd05 = _0x1ad090
-        ? await fetch(_0x3bc005[_0x3b9612(0x863)], _0x3bc005[_0x3b9612(0x739)])
+        ? await _ephoneNativeTextFetch(_0x3bc005[_0x3b9612(0x863)], _0x3bc005[_0x3b9612(0x739)])
         : await _ephoneApiFetch(
             _ephoneBuildApiEndpoint(_0xd3ba4c, "chat/completions"),
             {
@@ -43942,7 +43957,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       let _0x2e059a = _0x535219[_0x3175d5(0x1507)](_0x3175d5(0x1ad7)),
         _0x4dbe40 = _0x20e281(_0x13e52, _0x52f3ee, _0x49aa85, _0x5f6320);
       const _0xaf9609 = _0x2e059a
-        ? await fetch(_0x4dbe40["url"], _0x4dbe40[_0x3175d5(0x739)])
+        ? await _ephoneNativeTextFetch(_0x4dbe40["url"], _0x4dbe40[_0x3175d5(0x739)])
         : await _ephoneApiFetch(
             _ephoneBuildApiEndpoint(_0x535219, "chat/completions"),
             {
@@ -46794,7 +46809,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
         ],
         _0x73304b = _0x20e281(_0x39fc8a, _0x49e6a3, _0x1acab1, _0x6153cc);
       const _0xae1e33 = _0x180275
-        ? await fetch(_0x73304b[_0x1084bf(0x863)], _0x73304b["data"])
+        ? await _ephoneNativeTextFetch(_0x73304b[_0x1084bf(0x863)], _0x73304b["data"])
         : await _ephoneApiFetch(
             _ephoneBuildApiEndpoint(_0x3ff0bf, "chat/completions"),
             {
@@ -47556,7 +47571,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
         _0x427b2d = [{ role: "user", content: _0xbc0c93(0x103a) }],
         _0x4db3a8 = _0x20e281(_0x5f5d81, _0x43fb50, _0x3c86d0, _0x427b2d);
       const _0x765ccb = _0x503a82
-        ? await fetch(_0x4db3a8[_0xbc0c93(0x863)], _0x4db3a8[_0xbc0c93(0x739)])
+        ? await _ephoneNativeTextFetch(_0x4db3a8[_0xbc0c93(0x863)], _0x4db3a8[_0xbc0c93(0x739)])
         : await _ephoneApiFetch(
             _ephoneBuildApiEndpoint(_0x4dc81a, "chat/completions"),
             {
@@ -47640,7 +47655,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
         ],
         _0x23495c = _0x20e281(_0x3da933, _0x31a42d, _0x192189, _0x1e17ba);
       const _0x40c938 = _0x16a41f
-        ? await fetch(_0x23495c[_0x1853eb(0x863)], _0x23495c["data"])
+        ? await _ephoneNativeTextFetch(_0x23495c[_0x1853eb(0x863)], _0x23495c["data"])
         : await _ephoneApiFetch(
             _ephoneBuildApiEndpoint(_0x3e82fb, "chat/completions"),
             {
@@ -47832,7 +47847,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
         _0x1c2c9f = [{ role: _0x538418(0x16b1), content: _0x538418(0x1193) }],
         _0x1299bb = _0x20e281(_0x63fadf, _0x34633e, _0x133bf6, _0x1c2c9f);
       const _0x52f099 = _0x277209
-        ? await fetch(_0x1299bb["url"], _0x1299bb[_0x538418(0x739)])
+        ? await _ephoneNativeTextFetch(_0x1299bb["url"], _0x1299bb[_0x538418(0x739)])
         : await _ephoneApiFetch(
             _ephoneBuildApiEndpoint(_0x2f4567, "chat/completions"),
             {
@@ -47965,7 +47980,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
         ],
         _0x1f4c4c = _0x20e281(_0x24e01a, _0x137e02, _0x5e7df2, _0xd80599);
       const _0x472447 = _0x37475f
-        ? await fetch(_0x1f4c4c["url"], _0x1f4c4c[_0x5d3b6e(0x739)])
+        ? await _ephoneNativeTextFetch(_0x1f4c4c["url"], _0x1f4c4c[_0x5d3b6e(0x739)])
         : await _ephoneApiFetch(
             _ephoneBuildApiEndpoint(_0x20bb37, "chat/completions"),
             {
@@ -49710,7 +49725,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       let _0xfe4284 = _0x4d345d["includes"](_0x564a07(0x1ad7)),
         _0x378548 = _0x20e281(_0x22a579, _0x2e9a91, _0xd3bf87, _0x3c7f8a);
       const _0x8c56b4 = _0xfe4284
-        ? await fetch(_0x378548[_0x564a07(0x863)], _0x378548[_0x564a07(0x739)])
+        ? await _ephoneNativeTextFetch(_0x378548[_0x564a07(0x863)], _0x378548[_0x564a07(0x739)])
         : await _ephoneApiFetch(
             _ephoneBuildApiEndpoint(_0x4d345d, "chat/completions"),
             {
@@ -53712,7 +53727,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
           { role: "user", content: _0x285698(0x14bd) },
         ]);
       const _0x23a8e9 = _0x3688ff
-        ? await fetch(_0x18cc40[_0x285698(0x863)], _0x18cc40["data"])
+        ? await _ephoneNativeTextFetch(_0x18cc40[_0x285698(0x863)], _0x18cc40["data"])
         : await _ephoneApiFetch(
             _ephoneBuildApiEndpoint(_0x4c8789, "chat/completions"),
             {
@@ -55843,7 +55858,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
         if (proxyUrl.includes("generativelanguage.googleapis.com")) {
           const request = _0x20e281(model, apiKey, prompt, [{ role: "user", content: instruction }]);
           const endpoint = new URL(request.url); endpoint.pathname = endpoint.pathname.replace(/:generateContent$/, ":streamGenerateContent"); endpoint.searchParams.set("alt", "sse");
-          response = await fetch(endpoint.href, { ...request.data, signal: job.controller.signal, ephoneReceiveMode: "xhr" });
+          response = await _ephoneNativeTextFetch(endpoint.href, { ...request.data, signal: job.controller.signal, ephoneReceiveMode: "xhr" });
         } else response = await _ephoneApiFetch(_ephoneBuildApiEndpoint(proxyUrl, "chat/completions"), {
           method: "POST", stream: true, signal: job.controller.signal, ephoneReceiveMode: "xhr",
           headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
@@ -56068,15 +56083,16 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       // browser connection slots while the next request waits for headers.
       window.EPhoneNovelStream.releaseCompleted();
       requestStartedAt = Date.now(); preparationMs = requestStartedAt - _0x5576d5.startedAt;
+      const twinTailScope = "绿江小说";
       let response;
       if (proxyUrl.includes("generativelanguage.googleapis.com")) {
         const request = _0x20e281(model, apiKey, prompt, [{ role: "user", content: writingInstruction }]);
         const endpoint = new URL(request.url);
         if (useStream) { endpoint.pathname = endpoint.pathname.replace(/:generateContent$/, ":streamGenerateContent"); endpoint.searchParams.set("alt", "sse"); }
-        response = await fetch(endpoint.href, { ...request.data, signal: controller.signal, ephoneReceiveMode: "xhr", ephoneContextRequest: requestAudit });
+        response = await window.EPhoneTwinTail.send(fetch, endpoint.href, { ...request.data, signal: controller.signal, ephoneReceiveMode: "xhr", ephoneContextRequest: requestAudit }, twinTailScope);
       } else {
         response = await _ephoneApiFetch(_ephoneBuildApiEndpoint(proxyUrl, "chat/completions"), {
-          method: "POST", signal: controller.signal, stream: useStream, ephoneReceiveMode: "xhr", ephoneContextRequest: requestAudit, headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
+          method: "POST", signal: controller.signal, stream: useStream, ephoneReceiveMode: "xhr", ephoneContextRequest: requestAudit, ephoneTwinTail: twinTailScope, headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
           body: JSON.stringify({ model, messages: [{ role: "system", content: prompt }, { role: "user", content: writingInstruction }], temperature: 0.9, stream: useStream })
         });
       }
@@ -56781,7 +56797,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
           },
         ]);
       const _0x19b205 = _0x35b4cf
-        ? await fetch(_0x5a6c0a[_0x4384ec(0x863)], _0x5a6c0a["data"])
+        ? await _ephoneNativeTextFetch(_0x5a6c0a[_0x4384ec(0x863)], _0x5a6c0a["data"])
         : await _ephoneApiFetch(
             _ephoneBuildApiEndpoint(_0x2464f3, "chat/completions"),
             {
@@ -56975,7 +56991,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
             },
           ]);
         const _0x1d2160 = _0x2b5ce9
-          ? await fetch(_0x51b03d["url"], _0x51b03d[_0x5a7e02(0x739)])
+          ? await _ephoneNativeTextFetch(_0x51b03d["url"], _0x51b03d[_0x5a7e02(0x739)])
           : await _ephoneApiFetch(
               _ephoneBuildApiEndpoint(_0x49e329, "chat/completions"),
               {
@@ -57749,7 +57765,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
           const native = String(proxyUrl).includes("generativelanguage.googleapis.com");
           const gemini = native ? _0x20e281(model, apiKey, system, rest) : null;
           const params = {}; for (const k of ["temperature", "top_p", "presence_penalty", "frequency_penalty"]) if (Number.isFinite(gen[k])) params[k] = gen[k];
-          const response = native ? await fetch(gemini.url, { ...gemini.data, signal }) : await _ephoneApiFetch(_ephoneBuildApiEndpoint(proxyUrl, "chat/completions"), {
+          const response = native ? await _ephoneNativeTextFetch(gemini.url, { ...gemini.data, signal }) : await _ephoneApiFetch(_ephoneBuildApiEndpoint(proxyUrl, "chat/completions"), {
             method: "POST", signal, headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
             body: JSON.stringify({ model, messages, temperature: 0.8, ...params, stream: false }),
           });
@@ -57762,7 +57778,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
           const user = [{ role: "user", content: "请按系统说明完成本次手动操作，返回完整JSON；不要解释或省略必填资料。" }];
           const native = String(proxyUrl).includes("generativelanguage.googleapis.com");
           const gemini = native ? _0x20e281(model, apiKey, prompt, user) : null;
-          const response = native ? await fetch(gemini.url, { ...gemini.data, signal }) : await _ephoneApiFetch(_ephoneBuildApiEndpoint(proxyUrl, "chat/completions"), {
+          const response = native ? await _ephoneNativeTextFetch(gemini.url, { ...gemini.data, signal }) : await _ephoneApiFetch(_ephoneBuildApiEndpoint(proxyUrl, "chat/completions"), {
             method: "POST", signal, headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
             body: JSON.stringify({ model, messages: [{ role: "system", content: prompt }, ...user], temperature: 0.9, stream: false }),
           });

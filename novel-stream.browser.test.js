@@ -149,6 +149,11 @@ const { chromium } = require("playwright-core");
     // bridge. api-stream-http.browser.test.js exercises real browser HTTP/XHR.
     const disableXHRForBridge = () => page.evaluate(() => { window.EPhoneStreamHTTP = { canUse: () => false }; });
     await page.goto(origin, { waitUntil: "domcontentloaded" }); await page.waitForFunction(() => window.ephoneAppReady); await disableXHRForBridge(); await page.locator("#update-notice-dismiss-btn").click();
+    await page.evaluate(() => window.showScreen("api-settings-screen"));
+    await page.locator("#twintail-advanced").check();
+    await page.locator("#twintail-open").click();
+    await page.locator("#twintail-novel-level").selectOption("high");
+    await page.locator("#twintail-close").click();
     const storyId = await page.evaluate(async (origin) => {
       const settings = { aiPersona: "成年人，普通家庭，喜欢整理书籍，讲话温和。", myNickname: "原用户", myPersona: "成年人，独立生活。", maxMemory: 20 };
       const config = await window.db.apiConfig.get("main") || { id: "main" };
@@ -178,7 +183,9 @@ const { chromium } = require("playwright-core");
       else { await page.locator("#gr-direction-input").fill("继续写完整5000字正文，不改变人物关系。"); await page.locator("#gr-generate-btn").click(); }
       await until(() => calls.length > count, "novel API request did not arrive");
       assert.equal(calls.length, count + 1, "one click starts one generation request");
-      const call = calls.at(-1); assert.match(JSON.stringify(call.body), /正文目标约5000字/);
+      const call = calls.at(-1);
+      assert.equal(call.native ? call.body.generationConfig.thinkingConfig.thinkingLevel : call.body.reasoning_effort, call.native ? "HIGH" : "high");
+      assert.match(JSON.stringify(call.body), /正文目标约5000字/);
       assert.equal(call.body.max_tokens, undefined, "the app does not introduce a fixed output cap");
       if (call.native) assert.equal(new URL(call.url, origin).searchParams.get("alt"), "sse"); else assert.equal(call.body.stream, true);
       return call;

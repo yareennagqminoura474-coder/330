@@ -43,3 +43,29 @@ test("preserves ordinary arrays and reports explicit provider failures", async (
   assert.equal((await plugin.read(new Response(raw), { waitForEOF: true }, "测试")).raw, original.raw);
   await assert.rejects(plugin.read(new Response('[{"error":{"message":"测试错误"}}]'), {}, "测试"), /测试错误/);
 });
+
+
+test("request settings keep each task independent and never repeat a rejected or cancelled request", async () => {
+  const vm = require("node:vm"), fs = require("node:fs");
+  const records = new Map([["ephone.twintail.levels.v1", JSON.stringify({ qq: "low", novel: "auto", aux: "follow" })]]);
+  const context = { URL, localStorage: { getItem: key => records.get(key), setItem: (key, value) => records.set(key, value) } };
+  vm.runInNewContext(fs.readFileSync(require.resolve("./twintail-engine"), "utf8"), context);
+  const plugin = context.EPhoneTwinTailControls;
+  const url = "https://example.invalid/v1/chat/completions";
+  const options = { method: "POST", body: JSON.stringify({ messages: [{ role: "user", content: "private test prose" }], model: "test" }), signal: new AbortController().signal };
+  let requests = 0, actual;
+  const response = new Response("test");
+  const forward = async (_, next) => { requests++; actual = next; return response; };
+  assert.equal(await plugin.send(forward, url, options, "绿江小说"), response);
+  assert.equal(actual, options);
+  await plugin.send(forward, url, options);
+  assert.equal(JSON.parse(actual.body).reasoning_effort, "low");
+  assert.equal(actual.signal, options.signal);
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(plugin.send(async (_, next) => { requests++; next.signal.throwIfAborted(); }, url, { ...options, signal: controller.signal }, "QQ 回复"), { name: "AbortError" });
+  assert.equal(requests, 3);
+  const history = records.get("ephone.twintail.requests.v1");
+  assert.match(history, /已取消/);
+  assert.doesNotMatch(history, /private test prose|example.invalid/);
+});
