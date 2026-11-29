@@ -17844,6 +17844,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
   async function _0x7baf0e(_0x5e3a89) {
     const _0x48e04c = _0x3ce505;
     _0x5ea3c1["activeChatId"] = _0x5e3a89;
+    window.EPhoneScripts?.refreshContext();
     const _0x5e5180 = _0x5ea3c1[_0x48e04c(0x1255)][_0x5e3a89];
     if (!_0x5e5180) return;
     _0x5e5180[_0x48e04c(0x1a80)] > 0x0 &&
@@ -57711,6 +57712,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
         ) {
           _0x5ea3c1.activeChatId = null;
           window.ephoneTimeMachine?.clearActiveChat();
+          window.EPhoneScripts?.refreshContext();
           _0x5ef2d4("messages-view");
         }
         await window.ephoneTimeMachine?.loadSpace(_0x24f906);
@@ -66469,6 +66471,10 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       },
     });
     if (await window.ephonePlayerIdentity?.reconcile?.(_0x24f906)) await _0x3367c4();
+    window.EPhoneScripts?.init(() => ({
+      space: window.EPHONE_SPACE_ID,
+      chatId: document.querySelector("#chat-interface-screen.active, #chat-settings-screen.active") ? _0x5ea3c1.activeChatId : null
+    }));
     window.ephoneAppReady = true;
   }
   (function _0x4ec901() {

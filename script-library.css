@@ -1,0 +1,49 @@
+#script-library-dialog {
+  width: min(92vw, 38rem);
+  max-height: 86dvh;
+  padding: 16px;
+  border: 1px solid #dbe2ed;
+  border-radius: 16px;
+  color: #172536;
+  background: #f5f8fc;
+  box-sizing: border-box;
+}
+#script-library-dialog::backdrop { background: #15233680; }
+#script-library-dialog h2 { margin: 0; font-size: 1.2rem; }
+.script-library-row, .script-library-actions { display: flex; gap: 8px; align-items: center; }
+.script-library-row { justify-content: space-between; }
+.script-library-actions { flex-wrap: wrap; margin: 10px 0; }
+#script-library-list article, #script-library-editor {
+  padding: 12px;
+  margin: 10px 0;
+  border: 1px solid #dbe2ed;
+  border-radius: 12px;
+  background: #fff;
+  overflow-wrap: anywhere;
+}
+#script-library-list small { display: block; color: #4b5871; }
+#script-library-list article .script-library-actions { margin-bottom: 0; }
+#script-library-editor label { display: block; margin-top: 8px; }
+#script-library-editor input:not([type="checkbox"]),
+#script-library-editor select, #script-library-editor textarea {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 4px 0;
+  padding: 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  color: #172536;
+  background: #fff;
+  font-size: 16px;
+}
+#script-library-source { min-height: 150px; font-family: ui-monospace, monospace; tab-size: 2; }
+#script-library-logs {
+  max-height: 160px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+#script-library-chat-tools, #script-library-tools { display: flex; gap: 6px; padding: 4px 8px; overflow-x: auto; }
+#script-library-chat-tools button, #script-library-tools button { flex: none; white-space: nowrap; }
+#script-library-chat-tools[hidden], #script-library-tools[hidden] { display: none; }
