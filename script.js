@@ -54829,6 +54829,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
   }
   function _ephoneEditPlotNote(note = null) {
     _ephonePlotNoteSession.edit = note;
+    _ephonePlotNoteSession.source = note?.source || null;
     _ephonePlotNoteText.value = note?.text || "";
     _ephonePlotNoteKind.value = note?.kind || "open";
     _ephonePlotNoteSave.textContent = note ? "保存修改" : "添加记录";
@@ -54862,6 +54863,15 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
           button.addEventListener("click", () => { if (!_ephonePlotNoteSession?.busy) action(); });
           actions.append(button);
         }
+        if (note.source) {
+          const index = story.chapters.findIndex(chapter => chapterKey(chapter) === note.source.key);
+          const link = readerButton(index < 0 ? "原章节已删除" : "出处 · 第 " + (index + 1) + " 章", () => {
+            _ephonePlotNotebook.close();
+            return jumpToExcerpt(story.id, index, note.source);
+          });
+          link.disabled = index < 0;
+          actions.prepend(link);
+        }
         if (!included.has(note.id)) {
           const hint = document.createElement("span");
           hint.textContent = "仅手账显示";
@@ -54893,7 +54903,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
         if (expected && (!current || current.kind !== expected.kind || current.text !== expected.text))
           throw new Error("这条记录已在别处修改，请重新打开手账。");
         fresh.plotNotebook = expected ? notes.filter(note => note?.id !== expected.id) : notes.slice();
-        if (changes) fresh.plotNotebook.push({ id: expected?.id || crypto.randomUUID(), ...changes });
+        if (changes) fresh.plotNotebook.push({ id: expected?.id || crypto.randomUUID(), ...(session.source ? { source: session.source } : {}), ...changes });
         await table.update(session.storyId, { plotNotebook: fresh.plotNotebook });
         return fresh;
       });
@@ -54908,13 +54918,17 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       if (_ephonePlotNoteSession === session) _ephonePlotNoteSave.disabled = false;
     }
   }
-  document.getElementById("gr-notebook-open").addEventListener("click", async () => {
+  async function openPlotNotebook(source = null) {
     const storyId = _0x5576d5.activeStoryId;
     const story = await _0x24f906.grStories.get(storyId);
     if (!story || !_ephoneNovelReaderIsCurrent(storyId) || _ephonePlotNotebook.open) return;
     _ephonePlotNoteSession = { storyId, edit: null, busy: false };
     _ephonePlotNoteSave.disabled = false;
     _ephoneEditPlotNote();
+    if (source) {
+      _ephonePlotNoteSession.source = source;
+      _ephonePlotNoteText.value = source.quote.slice(0, _ephonePlotNoteText.maxLength);
+    }
     _ephoneRenderPlotNotes(story);
     const summaries = document.getElementById("gr-notebook-summary-list");
     summaries.replaceChildren();
@@ -54934,7 +54948,8 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     document.getElementById("gr-notebook-summaries").open = false;
     _ephonePlotNotebook.showModal();
     _ephonePlotNotebook.querySelector(".gr-notebook-scroll").scrollTop = 0;
-  });
+  }
+  document.getElementById("gr-notebook-open").addEventListener("click", () => openPlotNotebook());
   document.getElementById("gr-notebook-close").addEventListener("click", () => _ephonePlotNotebook.close());
   _ephonePlotNotebook.addEventListener("close", () => { _ephonePlotNoteSession = null; });
   _ephonePlotNoteCancel.addEventListener("click", () => _ephoneEditPlotNote());
@@ -55047,7 +55062,12 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     button.disabled = true;
     try {
       const current = _0x5576d5.currentChapterIndex || 0;
-      const updated = await _ephoneCommitChapter(state, fresh => window.EPhoneNovelChapters.remove(fresh, state.index));
+      const updated = await _ephoneCommitChapter(state, fresh => {
+        const key = chapterKey(fresh.chapters[state.index]);
+        const next = window.EPhoneNovelChapters.remove(fresh, state.index);
+        if (next.chapterVersions) delete next.chapterVersions[key];
+        return next;
+      });
       document.getElementById("gr-chapter-delete-modal").classList.remove("visible");
       document.getElementById("gr-chapter-edit-modal").classList.remove("visible"); _ephoneNovelDeleteTarget = _ephoneNovelChapterEditor = null;
       if (_0x5576d5.activeStoryId === state.storyId && document.getElementById("gr-reader-screen").classList.contains("active")) {
@@ -55622,6 +55642,9 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     if (_0x5d3484 > 0x0 && _0x29d7a8 >= _0x5d3484) _0x29d7a8 = _0x5d3484 - 0x1;
     if (_0x29d7a8 < 0x0) _0x29d7a8 = 0x0;
     const displayedChapter = visibleChapters[_0x29d7a8];
+    document.getElementById("gr-versions").hidden = !displayedChapter || !versionsOf(_0x32ce26, displayedChapter).length;
+    selectedExcerpt = null;
+    syncReadingActions(_0x154236);
     document.getElementById("gr-chapter-tools").hidden = !displayedChapter || displayedChapter.generating;
     _ephoneNovelReaderChapter = displayedChapter && !displayedChapter.generating ? { storyId: _0x154236, index: _0x29d7a8, chapter: JSON.stringify(displayedChapter) } : null;
     if (_ephoneNovelReaderChapter) document.getElementById("gr-chapter-word-count").textContent = window.EPhoneNovelChapters.count(_0x32ce26.chapters[_0x29d7a8].content).toLocaleString() + " 字";
@@ -55747,6 +55770,10 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       status.hidden = !_0x5576d5.isGenerating;
       if (_0x5576d5.isGenerating) document.getElementById("gr-generation-status-text").textContent =
         (_0x5576d5.api === "secondary" ? "副 API" : "主 API") + " · " + (quietSeconds >= 10 ? "等待后续正文，已" + quietSeconds + "秒没有新内容" + (_0x5576d5.lastDataAt && Date.now() - _0x5576d5.lastDataAt < 10000 ? "（仍有数据到达）" : "（暂未收到接口数据）") : _0x5576d5.phase || "正在准备资料") + " · 已等待 " + Math.floor((Date.now() - (_0x5576d5.startedAt || Date.now())) / 1000) + " 秒" + (_0x5576d5.receivedCharacters ? " · 已收到约" + _0x5576d5.receivedCharacters + "字" : "");
+    }
+    const progress = document.getElementById("gr-catalog-progress");
+    if (progress && _0x5576d5.isGenerating && _0x5576d5.activeStoryId === _0x5576d5.generatingStoryId) {
+      progress.textContent = catalogProgress();
     }
     _ephoneSyncNovelPreview();
   }
@@ -55981,7 +56008,10 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
           chapter.summary = parsed.summary || "";
           if (interrupted) chapter.title = window.EPhoneNovelChapters.chooseTitle(chapter.content, parsed.title);
         }
-        if (interrupted) delete chapter.generationReservation;
+        if (interrupted) {
+          delete chapter.generationReservation;
+          chapter.generationPaused = !!generation.paused;
+        }
         fresh.lastGeneration = { ...generation, chapterIndex: reservation.index, bodyCharacters: chapter.wordCount, partial: true,
           ...(interrupted ? { status: "saved", interrupted: true } : { reservationId: reservation.id }) };
         await stories.put(fresh);
@@ -56162,7 +56192,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       const chapter = { title: window.EPhoneNovelChapters.chooseTitle(result.content, result.title), wordCount: window.EPhoneNovelChapters.count(result.content),
         ...(reservation ? { readingId: reservation.id } : {}),
         content: result.content, summary: typeof result.summary === "string" ? result.summary : "", prevSummary: previous?.summaryStale ? "" : previous?.summary || "这是故事的开始。", timestamp: Date.now(), generationDirection: direction,
-        ...(result.partial ? { generationPartial: true } : {}) };
+        ...(result.partial ? { generationPartial: true } : {}), ...(savePausedChapter ? { generationPaused: true } : {}) };
       if (window.db.spaceProfiles.db !== personaDb) throw new Error("人物空间已切换，本次结果未写入作品，请回到原空间重试。");
       await stories.db.transaction("rw", stories, async () => {
         if (!savePausedChapter) controller.signal.throwIfAborted();
@@ -56175,6 +56205,11 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
         // Its exact return remains locally available and can be continued with
         // one explicit request, keeping the original until the draft completes.
         const keepOriginal = result.partial && (continuation?.draft || rewrite && originalChapters.at(-1) && !originalChapters.at(-1).generationPartial);
+        if (rewrite || continuation) {
+          const prior = originalChapters.at(-1);
+          chapter.readingId = chapterKey(prior);
+          if (rewrite || continuation?.draft) rememberVersion(fresh, prior, keepOriginal ? chapter : prior);
+        }
         fresh.chapters = keepOriginal ? originalChapters : [...chapters, chapter];
         fresh.settings = { ...fresh.settings, referenceSpaceDatabase: personaDb.name };
         fresh.lastUpdated = Date.now();
@@ -56255,11 +56290,20 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       title.textContent = (index + 1) + ". " + (chapter.generating ? "生成中…" : chapter.title || "无题"); row.append(title);
       row.onclick = () => { _0x5dec3b(story.id, index); _0x1db439(); };
       host.append(row);
-      if (chapter.generating) return;
+      if (chapter.generating) {
+        const progress = document.createElement("small");
+        progress.id = "gr-catalog-progress";
+        progress.textContent = catalogProgress();
+        row.append(progress);
+        return;
+      }
       const meta = document.createElement("div"); meta.className = "gr-catalog-meta";
       const count = document.createElement("span"); count.className = "gr-catalog-count"; count.textContent = counts[index].toLocaleString() + " 字"; meta.append(count);
       const time = new Date(chapter.editedAt || chapter.timestamp);
       if (!Number.isNaN(time.getTime())) { const date = document.createElement("span"); date.textContent = time.toLocaleDateString() + " " + time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); meta.append(date); }
+      const status = document.createElement("span");
+      status.textContent = chapter.generationPaused || chapter.generationPartial && story.lastGeneration?.chapterIndex === index && story.lastGeneration?.paused ? "已暂停" : chapter.generationPartial ? "未完" : "已完成";
+      meta.append(status);
       row.append(meta);
       if (chapter.summary) { const summary = document.createElement("div"); summary.className = "gr-catalog-summary"; summary.textContent = (chapter.summaryStale ? "摘要待更新 · " : "") + chapter.summary; row.append(summary); }
       const actions = document.createElement("div"); actions.className = "gr-catalog-actions";
@@ -56272,6 +56316,211 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       row.append(actions);
     });
   }
+  function chapterKey(chapter) {
+    return chapter.readingId || (chapter.timestamp != null ? "time:" + chapter.timestamp : window.EPhoneNovelReading.signature(chapter));
+  }
+  function versionsOf(story, chapter) {
+    const list = story.chapterVersions?.[chapterKey(chapter)];
+    return Array.isArray(list) ? list : [];
+  }
+  function rememberVersion(story, owner, version) {
+    if (!version.content) return;
+    const key = chapterKey(owner), list = versionsOf(story, owner);
+    const snapshot = { title: version.title, content: version.content, summary: version.summary || "",
+      summaryStale: !!version.summaryStale, generationPartial: !!version.generationPartial,
+      generationPaused: !!version.generationPaused, generationDirection: version.generationDirection || "",
+      timestamp: version.editedAt || version.timestamp || Date.now() };
+    if (list.some(item => item.content === snapshot.content && item.title === snapshot.title && item.summary === snapshot.summary && item.summaryStale === snapshot.summaryStale && item.generationPartial === snapshot.generationPartial)) return;
+    story.chapterVersions = { ...story.chapterVersions, [key]: [...list, snapshot] };
+  }
+  function catalogProgress() {
+    const raw = _0x5576d5.previewRaw;
+    if (raw !== progressRaw) {
+      progressRaw = raw;
+      progressWords = raw ? window.EPhoneNovelChapters.count(_ephoneNovelPreviewText(raw)) : 0;
+    }
+    if (progressWords) return "已收到 " + progressWords.toLocaleString() + " 字";
+    return _0x5576d5.phase?.includes("尚未收到正文") || raw ? "等待正文" : "等首字";
+  }
+  let progressRaw = "", progressWords = 0;
+  let selectedExcerpt = null, returnPoint = null;
+  const localDialog = document.getElementById("gr-local-reader-dialog");
+  const localBody = document.getElementById("gr-local-body");
+  const readerHost = document.getElementById("gr-reader-content");
+  function readerButton(label, action) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "gr-text-btn";
+    button.textContent = label;
+    button.onclick = () => Promise.resolve().then(action).catch(error => alert(error.message));
+    return button;
+  }
+  function showReaderDialog(title) {
+    localBody.replaceChildren();
+    document.getElementById("gr-local-title").textContent = title;
+    if (!localDialog.open) localDialog.showModal();
+  }
+  document.getElementById("gr-local-close").onclick = () => localDialog.close();
+  localDialog.addEventListener("close", () => localBody.replaceChildren());
+  function syncReadingActions(id) {
+    if (returnPoint?.id !== id) returnPoint = null;
+    document.getElementById("gr-search-return").hidden = !returnPoint;
+    document.getElementById("gr-quote-note").hidden = !selectedExcerpt;
+    document.getElementById("gr-reading-actions").hidden = !selectedExcerpt && !returnPoint;
+  }
+  function readerAnchor() {
+    const body = readerHost.querySelector(".gr-chapter-text");
+    const selection = window.getSelection();
+    if (!body || !selection?.rangeCount || selection.isCollapsed || !_ephoneNovelReaderChapter) return null;
+    const range = selection.getRangeAt(0);
+    if (!body.contains(range.commonAncestorContainer)) return null;
+    const quote = range.toString();
+    if (!quote.trim()) return null;
+    const before = range.cloneRange();
+    before.selectNodeContents(body);
+    before.setEnd(range.startContainer, range.startOffset);
+    return { key: chapterKey(JSON.parse(_ephoneNovelReaderChapter.chapter)), quote, offset: before.toString().length };
+  }
+  document.addEventListener("selectionchange", () => {
+    if (localDialog.open || _ephonePlotNotebook.open || !document.getElementById("gr-reader-screen").classList.contains("active")) return;
+    selectedExcerpt = readerAnchor();
+    syncReadingActions(_0x5576d5.activeStoryId);
+  });
+  const quoteButton = document.getElementById("gr-quote-note");
+  let pressingExcerpt;
+  quoteButton.onpointerdown = event => { pressingExcerpt = selectedExcerpt; event.preventDefault(); };
+  quoteButton.onclick = () => {
+    const source = pressingExcerpt || selectedExcerpt;
+    pressingExcerpt = null;
+    if (source) void openPlotNotebook(source);
+  };
+  function excerptRange(body, quote, offset) {
+    const text = body.textContent;
+    let start = text.indexOf(quote);
+    if (start < 0) return null;
+    for (let next = text.indexOf(quote, start + 1); next >= 0 && Math.abs(next - offset) < Math.abs(start - offset); next = text.indexOf(quote, next + 1)) start = next;
+    const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    let seen = 0, began = false;
+    while (walker.nextNode()) {
+      const node = walker.currentNode, end = seen + node.length;
+      if (!began && end > start) { range.setStart(node, start - seen); began = true; }
+      if (began && end >= start + quote.length) { range.setEnd(node, start + quote.length - seen); return range; }
+      seen = end;
+    }
+    return null;
+  }
+  async function jumpToExcerpt(id, index, source) {
+    if (!_ephoneNovelReaderIsCurrent(id)) return;
+    const previous = { id, index: _0x5576d5.currentChapterIndex, top: readerHost.scrollTop, key: _ephoneNovelReaderChapter && chapterKey(JSON.parse(_ephoneNovelReaderChapter.chapter)) };
+    await _0x5dec3b(id, index);
+    if (!_ephoneNovelReaderIsCurrent(id) || _0x5576d5.currentChapterIndex !== index) return;
+    const body = readerHost.querySelector(".gr-chapter-text");
+    if (!returnPoint) returnPoint = previous;
+    syncReadingActions(id);
+    const range = body && excerptRange(body, source.quote, source.offset);
+    if (!range) { alert("已打开章节，当前版本中未找到这段原文。"); return; }
+    const top = readerHost.scrollTop + range.getBoundingClientRect().top - readerHost.getBoundingClientRect().top - readerHost.clientHeight / 4;
+    const story = await _0x24f906.grStories.get(id);
+    if (!_ephoneNovelReaderIsCurrent(id) || _0x5576d5.currentChapterIndex !== index || !story) return;
+    _ephoneNovelReading.mount(story, index, { scrollTop: Math.max(0, top) });
+    if (window.CSS?.highlights && window.Highlight) CSS.highlights.set("gr-found", new Highlight(range));
+  }
+  document.getElementById("gr-search-return").onclick = async () => {
+    const p = returnPoint;
+    returnPoint = null;
+    if (!p || p.id !== _0x5576d5.activeStoryId) return;
+    const book = await _0x24f906.grStories.get(p.id);
+    if (!book || !_ephoneNovelReaderIsCurrent(p.id)) return;
+    const index = p.key ? book.chapters.findIndex(chapter => chapterKey(chapter) === p.key) : p.index;
+    if (index >= 0) await _0x5dec3b(p.id, index, { scrollTop: p.top });
+    else { syncReadingActions(p.id); alert("原章节已删除。"); }
+  };
+  document.getElementById("gr-book-search").onclick = async () => {
+    const id = _0x5576d5.activeStoryId, story = await _0x24f906.grStories.get(id);
+    if (!story || !_ephoneNovelReaderIsCurrent(id)) return;
+    _0x1db439();
+    showReaderDialog("搜索全书");
+    const input = document.createElement("input"), results = document.createElement("div");
+    input.type = "search"; input.placeholder = "输入人名、台词或关键词"; input.setAttribute("aria-label", "搜索正文");
+    localBody.append(input, results);
+    input.oninput = () => {
+      results.replaceChildren();
+      const query = input.value.trim();
+      if (!query) return;
+      function* matches() {
+        for (const [index, chapter] of story.chapters.entries()) {
+          const content = chapter.content || "";
+          for (let offset = content.indexOf(query); offset >= 0; offset = content.indexOf(query, offset + query.length)) {
+            yield { index, offset, content };
+          }
+        }
+      }
+      const hits = matches();
+      let cursor = hits.next();
+      function more() {
+        for (let i = 0; i < 40 && !cursor.done; i++, cursor = hits.next()) {
+          const { index, offset, content } = cursor.value;
+          const snippet = content.slice(Math.max(0, offset - 22), offset + query.length + 22);
+          results.append(readerButton("第 " + (index + 1) + " 章 · " + story.chapters[index].title + "\n" + snippet, () => {
+            localDialog.close();
+            return jumpToExcerpt(id, index, { quote: query, offset });
+          }));
+        }
+        if (!cursor.done) {
+          const button = readerButton("更多结果", () => { button.remove(); more(); });
+          results.append(button);
+        }
+      }
+      more();
+      if (!results.childElementCount) results.textContent = "没有找到这段文字";
+    };
+    input.focus();
+  };
+  document.getElementById("gr-versions").onclick = async () => {
+    try {
+      const state = await _ephoneChapterTarget(_0x5576d5.currentChapterIndex, _ephoneNovelReaderChapter?.chapter);
+      const story = await _0x24f906.grStories.get(state.storyId);
+      if (!story || !_ephoneNovelReaderIsCurrent(state.storyId) || _0x5576d5.currentChapterIndex !== state.index) return;
+      showReaderDialog("本章版本");
+      const select = document.createElement("select"), oldText = document.createElement("textarea"), current = document.createElement("textarea");
+      select.setAttribute("aria-label", "历史版本");
+      const versions = [...versionsOf(story, state.chapter)].reverse();
+      versions.forEach((v, i) => select.add(new Option(new Date(v.timestamp).toLocaleString() + " · " + v.title + (v.generationPartial ? "（未完）" : ""), String(i))));
+      if (!versions.length) { localBody.textContent = "暂无历史版本"; return; }
+      oldText.readOnly = true;
+      select.onchange = () => { oldText.value = versions[select.selectedIndex].content; };
+      select.onchange();
+      current.value = state.chapter.content;
+      function label(text, input) {
+        const label = document.createElement("label"); label.textContent = text; label.append(input); return label;
+      }
+      async function save(changes, full) {
+        const updated = await _ephoneCommitChapter(state, fresh => {
+          rememberVersion(fresh, fresh.chapters[state.index], fresh.chapters[state.index]);
+          const next = window.EPhoneNovelChapters.edit(fresh, state.index, changes);
+          const chosen = next.chapters[state.index];
+          chosen.readingId = chapterKey(state.chapter);
+          if (full) Object.assign(chosen, { generationPartial: full.generationPartial, generationPaused: full.generationPaused,
+            summaryStale: full.summaryStale, generationDirection: full.generationDirection });
+          if (next.lastGeneration?.chapterIndex === state.index) {
+            next.lastGeneration = { ...next.lastGeneration, chapterEditedAt: Date.now(), partial: !!chosen.generationPartial, pendingChapter: undefined, pendingRewriteBase: undefined, status: "saved" };
+          }
+          if (next.chapters[state.index + 1]) next.chapters[state.index + 1].prevSummary = chosen.summaryStale ? "" : chosen.summary;
+          return next;
+        });
+        localDialog.close(); await _0x5dec3b(state.storyId, state.index); _ephoneRenderChapterList(updated);
+      }
+      localBody.append(select, label("旧稿（可选中一段）", oldText), readerButton("采用整份旧稿", () => {
+        const v = versions[select.selectedIndex]; return save({ title: v.title, content: v.content, summary: v.summary, summaryConfirmed: true }, v);
+      }), label("当前正文（可选中要替换的段落）", current), readerButton("把旧稿选文插入当前选区", () => {
+        const piece = oldText.value.slice(oldText.selectionStart, oldText.selectionEnd);
+        if (!piece) throw new Error("请先在旧稿里选中要保留的文字。");
+        current.setRangeText(piece, current.selectionStart, current.selectionEnd, "select");
+      }), readerButton("保存当前正文", () => save({ content: current.value })));
+    } catch (error) { alert(error.message); }
+  };
+
   async function _0x5c29da() {
     const id = _0x5576d5.activeStoryId;
     if (id == null) return;

@@ -1,4 +1,4 @@
-// Isolated mobile reader/IndexedDB; only one fake generation request is made.
+// All generation requests use an isolated mock provider.
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), http = require("node:http");
 const { chromium } = require("playwright-core"), core = require("./novel-chapters.js");
 (async () => {
@@ -81,13 +81,67 @@ const { chromium } = require("playwright-core"), core = require("./novel-chapter
     await page.locator("#gr-edit-chapter-title").fill("不得覆盖的新标题"); await page.locator("#gr-edit-chapter-save").click();
     await until(() => page.locator("#gr-edit-chapter-status").textContent().then(text => text.includes("章节已在其他位置改变")), "a stale editor overwrote a concurrent change");
     assert.equal((await story()).chapters[0].title, "另一个页面已修改"); await page.locator("#gr-edit-chapter-cancel").click();
+    await catalog();
+    await page.locator(".gr-sidebar-item").last().click();
+    await page.locator("#gr-reroll-btn").click();
+    await page.locator("#gr-rewrite-direct").click();
+    await until(() => !!pending, "rewrite not sent");
+    const rewritten = "另一版的结尾。";
+    await pending.fulfill({ contentType: "application/json", body: JSON.stringify({ choices: [{ message: { content: "<novel_title>另一版的结尾。</novel_title><novel_content>" + rewritten + "</novel_content><novel_summary>改写后的结尾。</novel_summary>" }, finish_reason: "stop" }] }) });
+    pending = null;
+    await page.locator("#gr-versions").click();
+    assert.equal(await page.locator("#gr-local-body textarea").first().inputValue(), generated);
+    assert.equal(await page.locator("#gr-local-body textarea").last().inputValue(), rewritten);
+    const drafts = page.locator("#gr-local-body textarea");
+    await drafts.first().evaluate(el => el.setSelectionRange(0, 2));
+    await drafts.last().evaluate(el => el.setSelectionRange(0, 2));
+    await page.getByRole("button", {name: "把旧稿选文插入当前选区"}).click();
+    const combined = generated.slice(0, 2) + rewritten.slice(2);
+    assert.equal(await drafts.last().inputValue(), combined);
+    await page.getByRole("button", {name: "保存当前正文"}).click();
+    await until(async () => (await story()).chapters.at(-1).content === combined, "merge failed");
+    await page.locator("#gr-versions").click();
+    await page.locator("#gr-local-body select").selectOption("1");
+    await page.locator("#gr-local-body").getByText("采用整份旧稿").click();
+    await until(async () => (await story()).chapters.at(-1).content === generated, "restore failed");
+    await page.waitForSelector("#gr-local-reader-dialog", {state:"hidden"});
+    await catalog(); await page.locator("#gr-book-search").click();
+    await page.getByRole("searchbox").fill("先把门关上");
+    await page.locator("#gr-local-body div button").first().click();
+    await page.waitForFunction(() => document.querySelector("#gr-reader-content .gr-chapter-text")?.textContent.includes("EDITED_FIRST_BODY_ONLY"));
+    await page.locator("#gr-search-return").click();
+    await page.waitForFunction(() => document.querySelector("#gr-reader-content .gr-chapter-text")?.textContent.includes("脚步声"));
+    await page.evaluate(() => {
+      const element = document.querySelector("#gr-reader-content .gr-chapter-text .gr-dialogue");
+      const range = document.createRange(); range.selectNodeContents(element);
+      window.getSelection().removeAllRanges(); window.getSelection().addRange(range);
+    });
+    await page.locator("#gr-quote-note").click();
+    await page.waitForSelector("#gr-notebook[open]");
+    assert.match(await page.locator("#gr-notebook-text").inputValue(), /这回让我把话说完/);
+    await page.locator("#gr-notebook-save").click();
+    await page.locator("#gr-notebook-notes").getByText("出处 · 第 3 章").click();
+    await until(async () => (await story()).plotNotebook[0].source.quote.includes("这回让我"), "quote not saved");
+    await page.locator("#gr-next-chapter-btn").click();
+    await page.locator("#gr-generate-btn").click();
+    await until(() => !!pending, "continuation not sent");
+    const restoredPrompt = JSON.stringify(calls.at(-1));
+    assert.ok(restoredPrompt.includes("这回让我把话说完"));
+    assert.ok(!restoredPrompt.includes(rewritten));
+    await catalog();
+    assert.equal(await page.locator("#gr-catalog-progress").textContent(), "等首字");
+    await pending.fulfill({ contentType: "application/json", body: JSON.stringify({ choices: [{ message: { content: "<novel_content>清晨到了。</novel_content><novel_summary>清晨。</novel_summary>" }, finish_reason: "stop" }] }) });
+    pending = null;
+    await until(async () => (await story()).chapters.at(-1).content === "清晨到了。", "new chapter not saved");
+    assert.match(await page.locator("#gr-reader-content .gr-chapter-text").textContent(), /脚步声/);
+    await page.evaluate(() => window.closeChapterList());
     await page.context().setOffline(true);
     while ((await story()).chapters.length) {
       await catalog(); await page.locator(".gr-catalog-delete").last().click(); await page.waitForSelector("#gr-chapter-delete-modal.visible"); await page.locator("#gr-delete-chapter-confirm").click(); await page.waitForSelector("#gr-chapter-delete-modal.visible", { state: "hidden" });
     }
     assert.equal((await story()).lastGeneration, null); assert.equal(await page.locator("#gr-chapter-tools").isVisible(), false);
     assert.equal(await page.locator(".gr-sidebar-item").count(), 0); assert.match(await page.locator("#gr-reader-content").textContent(), /故事尚未开始/);
-    assert.equal(calls.length, 1); assert.deepEqual(errors, []); assert.deepEqual(alerts, []);
+    assert.equal(calls.length, 3); assert.deepEqual(errors, []); assert.deepEqual(alerts, []);
     console.log("PASS: mobile chapter editing/deletion/count persistence, literal safe prose, local title extraction, stale-summary exclusion, actual generated title validation, busy/conflict guards, retained later chapters and offline empty-book deletion without extra API calls");
   } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
