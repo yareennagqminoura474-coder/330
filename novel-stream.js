@@ -43,16 +43,27 @@
     };
     for (const [key, candidate] of Object.entries(entries)) if (number(candidate) !== null) usage[key] = candidate;
   }
-  function readChunk(reader, signal) {
-    if (!signal) return reader.read();
-    if (signal.aborted) return Promise.reject(abortError());
+  function readChunk(reader, signal, idleMs) {
+    if (!signal && idleMs == null) return reader.read();
+    if (signal?.aborted) return Promise.reject(abortError());
     return new Promise((resolve, reject) => {
       let settled = false;
-      const finish = (fn, value) => { if (!settled) { settled = true; signal.removeEventListener("abort", stopped); fn(value); } };
+      const finish = (fn, value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", stopped);
+        fn(value);
+      };
       const stopped = () => { Promise.resolve(reader.cancel()).catch(() => {}); finish(reject, abortError()); };
-      signal.addEventListener("abort", stopped, { once: true });
+      const timer = idleMs == null ? undefined : setTimeout(() => {
+        const error = new Error("达到你设置的断流保护时间，已保留收到的正文。");
+        error.code = "EPHONE_STREAM_IDLE";
+        finish(reject, error);
+      }, Math.max(0, idleMs));
+      signal?.addEventListener("abort", stopped, { once: true });
       reader.read().then((value) => finish(resolve, value), (error) => finish(reject, error));
-      if (signal.aborted) stopped();
+      if (signal?.aborted) stopped();
     });
   }
   // Only readers whose protocol has ALREADY ended enter this set. Active
@@ -154,7 +165,7 @@
     }
     return null;
   }
-  async function read(response, { signal, onProgress, onActivity, extractText, waitForEOF = false, arrayDecoder } = {}) {
+  async function read(response, { signal, onProgress, onActivity, extractText, waitForEOF = false, arrayDecoder, idleBeforeMs = 0, idleDuringMs = 0 } = {}) {
     releaseCompleted();
     const started = Date.now(), usage = { inputTokens: null, outputTokens: null, reasoningTokens: null, cachedInputTokens: null };
     const stats = { firstTextMs: null, firstByteMs: null, receiveMs: 0, visibleChars: 0, eventCount: 0, bytesReceived: 0, malformedEvents: 0, reasoningSeen: false, streamed: false,
@@ -232,6 +243,7 @@
       error.code = "API_PROVIDER_ERROR"; error.providerError = details; throw error;
     }
     function event(data, eventName = "") {
+      if (/^(?:ping|heartbeat)$/i.test(eventName) || /^(?:ping|heartbeat)$/i.test(data?.type)) return;
       stats.eventCount++;
       if (typeof data === "string") { update(data); return; }
       if (!data || typeof data !== "object") return;
@@ -346,7 +358,7 @@
         if (!packets) {
           if (name === "error") providerError({ message: data, type: "error" }, true);
           if (/^[\s]*[{\[]/.test(data)) { unparsed(data); return; }
-          if (!["ping", "heartbeat"].includes(name)) event(data, name);
+          event(data, name);
           return;
         }
       }
@@ -432,8 +444,11 @@
     }
     try {
       if (reader) {
+        let lastDataAt = Date.now();
         while (!ended) {
-          const chunk = await readChunk(reader, signal);
+          const idleLimit = raw ? idleDuringMs : idleBeforeMs;
+          const chunk = await readChunk(reader, signal, idleLimit ? idleLimit - (Date.now() - lastDataAt) : null);
+          const packetCount = stats.eventCount;
           if (chunk.done) { stats.httpEOF = true; stats.completionSignal ||= complete ? "eof_after_finish" : "eof_without_finish"; break; }
           activity(chunk.value.byteLength);
           const decoded = decoder.decode(chunk.value, { stream: true }); capture(decoded);
@@ -455,6 +470,7 @@
             else if (!waitForEOF && completeJson()) { ended = true; stats.completionSignal = "complete_json"; }
             if (terminal && !waitForEOF) ended = true;
           }
+          if (mode !== "sse" || stats.eventCount !== packetCount) lastDataAt = Date.now();
         }
         const tail = decoder.decode(); capture(tail);
         if (mode === "sse") feed(tail, true);
@@ -520,13 +536,14 @@
       stats.readerCancelled = Boolean(signal?.aborted);
       if (providerFailure) { ended = true; stats.completionSignal = "provider_error"; }
       else stats.completionSignal ||= aborted ? "aborted" : "read_error";
+      if (error.code === "EPHONE_STREAM_IDLE") { stats.idleProtection = true; stats.completionSignal = "idle_protection"; }
       broken = true; failure = aborted ? "生成已停止" : error.message || String(error);
       if (!raw && !aborted) { error.partialRaw = raw; error.wireEvidence = wireEvidence(); error.unparsedEvents = unparsedEvents; error.stats = snapshot(); error.finishReason = finishReason; error.finishMessage = finishMessage; error.usage = usage; throw error; }
     } finally {
       if (reader && stats.httpEOF) {
         // Novel requests consume the entire HTTP body, even when a compatible
         // provider sends an early protocol marker. Never cancel a live paid
-        // response on a marker, inactivity interval or output length.
+        // response on a marker or output length. Idle protection is opt-in.
         try { reader.releaseLock(); } catch {}
       } else if (reader && ended && !aborted) {
         drainCompleted(reader, signal);

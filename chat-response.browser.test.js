@@ -166,9 +166,12 @@ const { chromium } = require("playwright-core");
     }
     await page.evaluate(() => window.showScreen("api-settings-screen"));
     await page.locator("#twintail-chat").check();
-    await page.locator("#twintail-advanced").check();
     await page.locator("#twintail-open").click();
+    await page.locator("#twintail-panel-advanced").check();
+    assert.equal(await page.locator("#twintail-advanced").isChecked(), true);
     await page.locator("#twintail-qq-level").selectOption("low");
+    await page.locator("#twintail-recovery-enabled").locator("xpath=ancestor::details").locator("summary").click();
+    await page.locator("#twintail-recovery-enabled").check();
     await page.locator("#twintail-close").click();
     await page.reload({ waitUntil: "domcontentloaded" }); await page.waitForFunction(() => window.ephoneAppReady);
     assert.equal(await page.evaluate(() => window.EPhoneTwinTail.chatStream), true);
@@ -189,6 +192,26 @@ const { chromium } = require("playwright-core");
     assert.match(await page.locator("#twintail-body").inputValue(), /双马尾接收完整回复/);
     assert.doesNotMatch(await page.locator("#twintail-body").inputValue(), /hidden thoughts/);
     await page.locator("#twintail-dialog button").click();
+    await page.waitForFunction(async () => {
+      const req = indexedDB.open("ephone-twintail-recovery", 1);
+      const db = await new Promise((resolve, reject) => { req.onsuccess = () => resolve(req.result); req.onerror = reject; });
+      try {
+        const read = db.transaction("replies").objectStore("replies").get((window.EPHONE_SPACE_ID || "default") + ":qq");
+        return await new Promise(resolve => { read.onsuccess = () => resolve(read.result?.raw?.includes("双马尾接收完整回复")); });
+      } finally { db.close(); }
+    });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => window.ephoneAppReady);
+    await openChat("reply-person");
+    await page.locator("#twintail-chat-open").click();
+    const recoveryButton = page.locator("#twintail-recover-qq");
+    await recoveryButton.locator("xpath=ancestor::details").locator("summary").click();
+    await recoveryButton.click();
+    await page.waitForSelector("#twintail-dialog[open]");
+    assert.match(await page.locator("#twintail-body").inputValue(), /双马尾接收完整回复/);
+    await page.locator("#twintail-dialog button").click();
+    await page.locator("#twintail-close").click();
+    await page.evaluate(() => window.showScreen("api-settings-screen"));
     await page.locator("#twintail-enabled").uncheck();
     assert.equal(await page.locator("#twintail-chat").isDisabled(), true);
     assert.deepEqual(errors, []);

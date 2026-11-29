@@ -69,3 +69,28 @@ test("request settings keep each task independent and never repeat a rejected or
   assert.match(history, /已取消/);
   assert.doesNotMatch(history, /private test prose|example.invalid/);
 });
+
+
+test("opt-in stream protection ignores heartbeats and returns all received text", async () => {
+  const streams = globalThis.EPhoneNovelStream;
+  let heartbeat, cancelled = false;
+  const response = new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"留住这句。"}}]}\n\n'));
+      heartbeat = setInterval(() => controller.enqueue(encoder.encode(": ping\n\nevent: ping\ndata: {}\n\n")), 5);
+    },
+    cancel() { cancelled = true; clearInterval(heartbeat); },
+  }));
+  try {
+    const result = await streams.read(response, { waitForEOF: true, idleDuringMs: 35 });
+    assert.equal(result.raw, "留住这句。");
+    assert.equal(result.partial, true);
+    assert.equal(result.aborted, false);
+    assert.equal(result.stats.completionSignal, "idle_protection");
+    assert.equal(cancelled, true);
+  } finally { clearInterval(heartbeat); }
+  await assert.rejects(
+    streams.read(new Response(new ReadableStream({ start() {} })), { idleBeforeMs: 15 }),
+    error => error.code === "EPHONE_STREAM_IDLE" && error.stats.idleProtection,
+  );
+});
