@@ -205,22 +205,29 @@
   const notebookKinds = Object.freeze({
     character: "人物近况", done: "已写过", open: "未完线索", hold: "暂缓", next: "下次想看"
   });
-  function notebookContext(notes) {
+  function notebookContext(notes, people = []) {
     const recent = list(notes).filter(note => typeof note?.id === "string" && Object.hasOwn(notebookKinds, note.kind) && text(note.text).trim()).reverse();
-    const priority = recent.filter(note => note.kind === "hold" || note.kind === "next");
+    const names = new Map(people.map(person => [person.key, person.name]));
+    const priority = recent.filter(note => Array.isArray(note.knownBy) || note.kind === "hold" || note.kind === "next");
     const entries = [], included = new Set();
+    let hasRestrictions = false;
     let available = 1200;
     for (const note of [...priority, ...recent]) {
       if (included.has(note.id)) continue;
-      const line = "- " + notebookKinds[note.kind] + "：" + note.text.trim().replace(/\s+/gu, " ");
+      const readers = Array.isArray(note.knownBy)
+        ? [...new Set(note.knownBy.map(person => text(names.get(person?.key) || person?.name).trim().replace(/\s+/gu, " ")).filter(Boolean))]
+        : null;
+      const access = readers ? "（知情范围：" + (readers.join("、") || "目前无人知情") + "）" : "";
+      const line = "- " + notebookKinds[note.kind] + access + "：" + note.text.trim().replace(/\s+/gu, " ");
       if (line.length + 1 > available) continue;
       entries.push(line);
+      if (readers) hasRestrictions = true;
       included.add(note.id);
       available -= line.length + 1;
     }
     return {
       included,
-      text: entries.length ? "# 作者的剧情手账\n人物近况供衔接。已写过的桥段按已发生处理。暂缓的线索先留着，未完线索择机推进；下次想看是后续偏好，若与本次明确指定的方向冲突，以本次方向为准。\n" + entries.join("\n") : ""
+      text: entries.length ? "# 作者的剧情手账\n人物近况供衔接。已写过的桥段按已发生处理。暂缓的线索先留着，未完线索择机推进；下次想看是后续偏好，若与本次明确指定的方向冲突，以本次方向为准。\n" + (hasRestrictions ? "限定知情范围的事实只允许已列角色在自然语境中提及。其他角色在剧情中获得信息前不可凭空知情；获得信息后可依剧情反应。\n" : "") + entries.join("\n") : ""
     };
   }
   return Object.freeze({ build, continuity, recap, progression, notebookKinds, notebookContext });

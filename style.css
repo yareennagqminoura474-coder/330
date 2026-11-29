@@ -18736,3 +18736,15 @@ body:has(#phone-screen.dark-mode) #gr-notebook .gr-text-btn { color: #afd4c1; }
 #gr-reader-content .gr-chapter-text { user-select:text; -webkit-user-select:text; }
 ::highlight(gr-found) { background:#ffdb7b; color:#292319; }
 #gr-catalog-progress { color: var(--gr-primary); }
+
+#gr-preview-actions { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:.3rem; flex:none; font-size:.82rem; border-bottom:1px solid var(--gr-border); }
+#gr-preview-actions[hidden], #gr-note-people[hidden] { display:none; }
+#gr-preview-actions span { padding: 0 .4rem; }
+.gr-catalog-actions { flex-wrap:wrap; gap:4px; }
+.gr-catalog-actions .gr-text-btn { font-size:inherit; padding:8px; }
+#gr-note-people { display:grid; grid-template-columns:repeat(auto-fit, minmax(8rem, 1fr)); gap:.45rem; max-height:10rem; overflow:auto; }
+#gr-notebook-knowledge { margin:.5rem 0; }
+#gr-notebook-knowledge summary { cursor:pointer; }
+.gr-notebook-entry small, .gr-branch-origin { display:block; margin:.25rem 0; }
+.gr-resume-book { align-self:flex-start; padding:.35rem 0; }
+#gr-local-body form > p { margin:.65rem 0; }

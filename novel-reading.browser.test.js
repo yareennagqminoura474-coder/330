@@ -28,7 +28,8 @@ const { chromium } = require("playwright-core");
       const chapters = [1, 2, 3].map(timestamp => ({ title: "章节" + timestamp, timestamp, summary: "摘要" + timestamp,
         content: (timestamp === 2 ? "公式 $\\frac{1}{2}$。\n\n" : "") + Array.from({ length: 120 }, (_, i) => "第" + timestamp + "章第" + i + "段：他从窗边走回书桌，认真看完手里的信，又把它折好放回信封。\n\n").join("") }));
       return [await window.db.grStories.add({ title: "书甲", chapters, lastUpdated: 100, settings: {} }),
-        await window.db.grStories.add({ title: "书乙", chapters: structuredClone(chapters), lastUpdated: 200, settings: {} })];
+        await window.db.grStories.add({ title: "书乙", chapters: structuredClone(chapters), lastUpdated: 200, settings: {} }),
+        await window.db.grStories.add({ title: "临时翻看的书", chapters: structuredClone(chapters), lastUpdated: 300, settings: {} })];
     });
     const book = id => page.evaluate(id => window.db.grStories.get(id), id);
     const host = page.locator("#gr-reader-content");
@@ -78,6 +79,24 @@ const { chromium } = require("playwright-core");
     await choose(1); await near(middleTop); await choose(0); await near(bTop); await choose(2); await near(immediateTop);
     await page.evaluate(() => window.openGreenRiverScreen()); const retained = (await book(ids[1])).readingPosition.scrollTop; await page.waitForTimeout(500);
     assert.equal((await book(ids[1])).readingPosition.scrollTop, retained, "hidden reader dimensions never overwrite progress with zero");
+    await open("临时翻看的书"); await choose(1); const previewOrigin = await scroll(.43);
+    await page.evaluate(() => window.openChapterList());
+    await page.locator(".gr-sidebar-item").nth(2).getByRole("button", { name: "临时翻看" }).click();
+    await page.locator("#gr-preview-actions").waitFor();
+    await scroll(.37);
+    assert.equal((await book(ids[2])).readingPosition.chapterIndex, 1, "preview still keeps the original chapter");
+    await page.reload({ waitUntil: "domcontentloaded" }); await page.waitForFunction(() => window.ephoneAppReady);
+    await page.evaluate(() => window.openGreenRiverScreen());
+    await page.locator(".gr-book-card").filter({hasText: "临时翻看的书"}).getByRole("button", {name: "继续阅读"}).click();
+    await page.waitForSelector("#gr-reader-screen.active");
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await near(previewOrigin);
+    await page.evaluate(() => window.openChapterList());
+    await page.locator(".gr-sidebar-item").nth(2).getByRole("button", { name: "临时翻看" }).click();
+    await page.locator("#gr-preview-actions").waitFor();
+    await page.locator("#gr-preview-save").click();
+    await until(async () => (await book(ids[2])).readingPosition.chapterIndex === 2, "promoting preview should persist");
+    await choose(1); await near(previewOrigin);
     assert.equal(apiCalls.length, 0); assert.deepEqual(errors, []);
     console.log("PASS: mobile full-app per-book chapter/scroll restoration, reload, fonts, rename, preceding/current chapter deletion, explicit navigation, hidden-page safety and no API requests");
   } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }

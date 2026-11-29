@@ -119,6 +119,9 @@ const { chromium } = require("playwright-core"), core = require("./novel-chapter
     await page.locator("#gr-quote-note").click();
     await page.waitForSelector("#gr-notebook[open]");
     assert.match(await page.locator("#gr-notebook-text").inputValue(), /这回让我把话说完/);
+    await page.locator("#gr-notebook-knowledge summary").click();
+    await page.locator("#gr-note-restricted").check();
+    await page.locator("#gr-note-people").getByLabel("林澈").check();
     await page.locator("#gr-notebook-save").click();
     await page.locator("#gr-notebook-notes").getByText("出处 · 第 3 章").click();
     await until(async () => (await story()).plotNotebook[0].source.quote.includes("这回让我"), "quote not saved");
@@ -128,6 +131,7 @@ const { chromium } = require("playwright-core"), core = require("./novel-chapter
     const restoredPrompt = JSON.stringify(calls.at(-1));
     assert.ok(restoredPrompt.includes("这回让我把话说完"));
     assert.ok(!restoredPrompt.includes(rewritten));
+    assert.match(restoredPrompt, /知情范围：林澈/);
     await catalog();
     assert.equal(await page.locator("#gr-catalog-progress").textContent(), "等首字");
     await pending.fulfill({ contentType: "application/json", body: JSON.stringify({ choices: [{ message: { content: "<novel_content>清晨到了。</novel_content><novel_summary>清晨。</novel_summary>" }, finish_reason: "stop" }] }) });
@@ -135,13 +139,38 @@ const { chromium } = require("playwright-core"), core = require("./novel-chapter
     await until(async () => (await story()).chapters.at(-1).content === "清晨到了。", "new chapter not saved");
     assert.match(await page.locator("#gr-reader-content .gr-chapter-text").textContent(), /脚步声/);
     await page.evaluate(() => window.closeChapterList());
+    await catalog();
+    await page.locator(".gr-sidebar-item").nth(2).getByRole("button", {name: "从这里分支"}).click();
+    await page.getByRole("textbox", {name: "分支书名"}).fill("章节管理的另一条线");
+    await page.getByRole("button", {name: "创建分支"}).click();
+    await page.waitForFunction(() => document.getElementById("gr-book-name-display").textContent === "章节管理的另一条线");
+    const branch = await page.evaluate(async () => (await window.db.grStories.toArray()).find(book => book.title === "章节管理的另一条线"));
+    assert.equal(branch.branchOrigin.id, id);
+    assert.deepEqual(branch.chapters.map(ch => ch.content), (await story()).chapters.slice(0, 3).map(ch => ch.content));
+    assert.equal(branch.lastGeneration, undefined);
+    assert.ok(Object.values(branch.chapterVersions).flat().some(version => version.content === rewritten));
+    assert.equal(branch.plotNotebook[0].knownBy[0].name, "林澈");
+    assert.equal(calls.length, 3, "forking and opening a branch stay on the device");
+    await page.locator("#gr-next-chapter-btn").click();
+    await page.locator("#gr-generate-btn").click();
+    await until(() => !!pending, "branch continuation not sent");
+    const branchPrompt = JSON.stringify(calls.at(-1));
+    assert.match(branchPrompt, /知情范围：林澈/);
+    assert.doesNotMatch(branchPrompt, /清晨到了/);
+    await pending.fulfill({ contentType: "application/json", body: JSON.stringify({ choices: [{ message: { content: "<novel_content>分支的清晨。</novel_content><novel_summary>他们出门。</novel_summary>" }, finish_reason: "stop" }] }) });
+    pending = null;
+    await until(async () => (await page.evaluate(id => window.db.grStories.get(id), branch.id)).chapters.at(-1).content === "分支的清晨。", "branch did not save");
+    assert.equal((await story()).chapters.at(-1).content, "清晨到了。");
+    await page.evaluate(() => window.openGreenRiverScreen());
+    await page.locator("#gr-book-list .gr-book-card").filter({has: page.getByText("章节管理", {exact: true})}).click();
+    await page.waitForFunction(() => document.getElementById("gr-book-name-display").textContent === "章节管理");
     await page.context().setOffline(true);
     while ((await story()).chapters.length) {
       await catalog(); await page.locator(".gr-catalog-delete").last().click(); await page.waitForSelector("#gr-chapter-delete-modal.visible"); await page.locator("#gr-delete-chapter-confirm").click(); await page.waitForSelector("#gr-chapter-delete-modal.visible", { state: "hidden" });
     }
     assert.equal((await story()).lastGeneration, null); assert.equal(await page.locator("#gr-chapter-tools").isVisible(), false);
     assert.equal(await page.locator(".gr-sidebar-item").count(), 0); assert.match(await page.locator("#gr-reader-content").textContent(), /故事尚未开始/);
-    assert.equal(calls.length, 3); assert.deepEqual(errors, []); assert.deepEqual(alerts, []);
+    assert.equal(calls.length, 4); assert.deepEqual(errors, []); assert.deepEqual(alerts, []);
     console.log("PASS: mobile chapter editing/deletion/count persistence, literal safe prose, local title extraction, stale-summary exclusion, actual generated title validation, busy/conflict guards, retained later chapters and offline empty-book deletion without extra API calls");
   } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

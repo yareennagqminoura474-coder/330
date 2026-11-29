@@ -54824,6 +54824,28 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
   const _ephonePlotNoteCancel = document.getElementById("gr-notebook-cancel");
   const _ephonePlotNoteKinds = window.EPhoneNovelContext.notebookKinds;
   let _ephonePlotNoteSession = null;
+  const noteKnowledge = document.getElementById("gr-notebook-knowledge");
+  const noteRestricted = document.getElementById("gr-note-restricted");
+  const notePeople = document.getElementById("gr-note-people");
+  function renderNotePeople(knownBy) {
+    noteRestricted.checked = Array.isArray(knownBy);
+    notePeople.replaceChildren();
+    const locked = new Map((knownBy || []).map(person => [person.key, person]));
+    const people = new Map([...locked, ..._ephonePlotNoteSession.people.map(person => [person.key, person])]);
+    for (const person of people.values()) {
+      const label = document.createElement("label"), check = document.createElement("input");
+      check.type = "checkbox";
+      check.value = person.key;
+      check.dataset.name = person.name;
+      check.checked = locked.has(person.key);
+      label.append(check, " " + person.name);
+      notePeople.append(label);
+    }
+    if (!people.size) notePeople.textContent = "暂无可选角色，请在作品设定中选择角色。";
+    notePeople.hidden = !noteRestricted.checked;
+    noteKnowledge.open = noteRestricted.checked;
+  }
+  noteRestricted.onchange = () => { notePeople.hidden = !noteRestricted.checked; };
   for (const [value, label] of Object.entries(_ephonePlotNoteKinds)) {
     _ephonePlotNoteKind.add(new Option(label, value));
   }
@@ -54832,6 +54854,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     _ephonePlotNoteSession.source = note?.source || null;
     _ephonePlotNoteText.value = note?.text || "";
     _ephonePlotNoteKind.value = note?.kind || "open";
+    renderNotePeople(note?.knownBy);
     _ephonePlotNoteSave.textContent = note ? "保存修改" : "添加记录";
     _ephonePlotNoteCancel.hidden = !note;
     _ephonePlotNoteStatus.textContent = "";
@@ -54851,6 +54874,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
         const row = document.createElement("div"), body = document.createElement("p"), actions = document.createElement("div");
         row.className = "gr-notebook-entry";
         body.textContent = note.text;
+        row.append(body);
         actions.className = "gr-notebook-actions";
         for (const [label, action] of [
           ["编辑", () => { _ephoneEditPlotNote(note); _ephonePlotNoteText.focus(); }],
@@ -54862,6 +54886,12 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
           button.textContent = label;
           button.addEventListener("click", () => { if (!_ephonePlotNoteSession?.busy) action(); });
           actions.append(button);
+        }
+        if (Array.isArray(note.knownBy)) {
+          const access = document.createElement("small");
+          const roster = new Map((_ephonePlotNoteSession?.people || []).map(person => [person.key, person.name]));
+          access.textContent = "知情 · " + (note.knownBy.map(person => roster.get(person.key) || person.name).join("、") || "目前无人知情");
+          row.append(access);
         }
         if (note.source) {
           const index = story.chapters.findIndex(chapter => chapterKey(chapter) === note.source.key);
@@ -54877,7 +54907,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
           hint.textContent = "仅手账显示";
           actions.prepend(hint);
         }
-        row.append(body, actions);
+        row.append(actions);
         section.append(row);
       }
       host.append(section);
@@ -54900,10 +54930,14 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
         if (!fresh) throw new Error("作品已不存在。");
         const notes = Array.isArray(fresh.plotNotebook) ? fresh.plotNotebook : [];
         const current = expected && notes.find(note => note?.id === expected.id);
-        if (expected && (!current || current.kind !== expected.kind || current.text !== expected.text))
+        if (expected && JSON.stringify(current) !== JSON.stringify(expected))
           throw new Error("这条记录已在别处修改，请重新打开手账。");
         fresh.plotNotebook = expected ? notes.filter(note => note?.id !== expected.id) : notes.slice();
-        if (changes) fresh.plotNotebook.push({ id: expected?.id || crypto.randomUUID(), ...(session.source ? { source: session.source } : {}), ...changes });
+        if (changes) {
+          const chapterKey = expected?.chapterKey ?? session.chapterKey;
+          fresh.plotNotebook.push({ id: expected?.id || crypto.randomUUID(), ...(chapterKey ? { chapterKey } : {}),
+            ...(session.source ? { source: session.source } : {}), ...changes });
+        }
         await table.update(session.storyId, { plotNotebook: fresh.plotNotebook });
         return fresh;
       });
@@ -54922,7 +54956,11 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     const storyId = _0x5576d5.activeStoryId;
     const story = await _0x24f906.grStories.get(storyId);
     if (!story || !_ephoneNovelReaderIsCurrent(storyId) || _ephonePlotNotebook.open) return;
-    _ephonePlotNoteSession = { storyId, edit: null, busy: false };
+    const index = _0x5576d5.currentChapterIndex;
+    const key = story.chapters[index] && chapterKey(story.chapters[index]);
+    const people = await _ephoneNovelCast(story, window.db.spaceProfiles.db, 0).then(context => context.people).catch(() => []);
+    if (!_ephoneNovelReaderIsCurrent(storyId) || _0x5576d5.currentChapterIndex !== index || _ephonePlotNotebook.open) return;
+    _ephonePlotNoteSession = { storyId, chapterKey: key, people, edit: null, busy: false };
     _ephonePlotNoteSave.disabled = false;
     _ephoneEditPlotNote();
     if (source) {
@@ -54958,7 +54996,8 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     const text = _ephonePlotNoteText.value.trim();
     if (!text) { _ephonePlotNoteStatus.textContent = "请先填写手账内容。"; return; }
     const kind = _ephonePlotNoteKind.value;
-    if (Object.hasOwn(_ephonePlotNoteKinds, kind)) void _ephoneSavePlotNote(_ephonePlotNoteSession?.edit, { kind, text });
+    const knownBy = [...notePeople.querySelectorAll("input:checked")].map(input => ({ key: input.value, name: input.dataset.name }));
+    if (Object.hasOwn(_ephonePlotNoteKinds, kind)) void _ephoneSavePlotNote(_ephonePlotNoteSession?.edit, { kind, text, ...(noteRestricted.checked ? { knownBy } : {}) });
   });
   const _ephoneNovelDirectionCards = document.getElementById("gr-direction-cards");
   _ephoneNovelDirectionCards.addEventListener("click", event => {
@@ -55268,7 +55307,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
           if (
             _0x4a43b2[_0x28c617(0x571)][_0x28c617(0x17e5)] !== _0x28c617(0x14af)
           )
-            _0x5dec3b(_0x53c03a["id"]);
+            _0x5dec3b(_0x53c03a["id"], undefined, { preview: false });
         }),
         _0x100ddd(_0x58fa1d, async () => {
           const _0x51443e = _0x1ee615;
@@ -55281,6 +55320,18 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
             _0x205c38());
         }),
         _0x4c579b[_0x1ee615(0x3fe)](_0x58fa1d));
+      if (_0x53c03a.branchOrigin) {
+        const info = document.createElement("small");
+        info.className = "gr-branch-origin";
+        info.textContent = "分支自《" + _0x53c03a.branchOrigin.title + "》第 " + _0x53c03a.branchOrigin.chapter + " 章";
+        _0x58fa1d.firstElementChild.append(info);
+      }
+      if (_0x53c03a.readingPosition && _0x53c03a.chapters.length) {
+        const resume = readerButton("继续阅读", () => _0x5dec3b(_0x53c03a.id, undefined, { preview: false }));
+        resume.addEventListener("click", event => event.stopPropagation());
+        resume.classList.add("gr-resume-book");
+        _0x58fa1d.lastElementChild.before(resume);
+      }
     });
   }
   let _0x5af9d3 = null;
@@ -55613,7 +55664,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     next.hidden = Boolean(chapters[index]?.generating);
     next.textContent = following?.generating ? "查看生成中的下一章" : following ? "下一章" : "续写下一章";
     next.onclick = () => {
-      if (following) return _0x5dec3b(story.id, index + 1);
+      if (following) return _0x5dec3b(story.id, index + 1, following.generating ? { preview: true } : {});
       controls.style.display = "flex";
       document.getElementById("gr-direction-input").focus({ preventScroll: true });
     };
@@ -55634,6 +55685,11 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       await _0x24f906[_0x46aac4(0xdca)][_0x46aac4(0x7eb)](_0x154236);
     if (!_0x32ce26 || request !== _ephoneNovelReaderRequest) return;
     _ephoneNovelReaderRendered = request;
+    const preview = options.preview ?? (_0x29d7a8 !== undefined && previewStoryId === _0x154236);
+    if (options.preview === false) returnPoint = null;
+    if (previewStoryId !== null && (!preview || previewStoryId !== _0x154236)) _ephoneNovelReading.clearPreview();
+    previewStoryId = preview ? _0x154236 : null;
+    document.getElementById("gr-preview-actions").hidden = !preview;
     if (_0x29d7a8 === undefined) _0x29d7a8 = window.EPhoneNovelReading.resolve(_0x32ce26.chapters,
       _ephoneNovelReading.latest(_0x154236, _0x32ce26.readingPosition)).chapterIndex;
     _ephoneNovelResult(_0x32ce26);
@@ -55642,6 +55698,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     if (_0x5d3484 > 0x0 && _0x29d7a8 >= _0x5d3484) _0x29d7a8 = _0x5d3484 - 0x1;
     if (_0x29d7a8 < 0x0) _0x29d7a8 = 0x0;
     const displayedChapter = visibleChapters[_0x29d7a8];
+    document.getElementById("gr-preview-save").disabled = !displayedChapter || displayedChapter.generating;
     document.getElementById("gr-versions").hidden = !displayedChapter || !versionsOf(_0x32ce26, displayedChapter).length;
     selectedExcerpt = null;
     syncReadingActions(_0x154236);
@@ -55663,7 +55720,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       _0x3a1dd1.scrollTop = 0;
       _0x275208("gr-reader-screen");
       _0x2ba2d0();
-      _ephoneNovelReading.mount(_0x32ce26, _0x29d7a8, { live: true });
+      _ephoneNovelReading.mount(_0x32ce26, _0x29d7a8, { live: true, preview });
       return;
     }
     if (_0x5d3484 === 0x0) {
@@ -55740,7 +55797,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     (_0x2ba2d0(),
       window.EPhoneNovelPresentation.render(_0x3a1dd1.querySelector(".gr-chapter-text")),
       _0x275208("gr-reader-screen"),
-      _ephoneNovelReading.mount(_0x32ce26, _0x29d7a8, options));
+      _ephoneNovelReading.mount(_0x32ce26, _0x29d7a8, { ...options, preview }));
   }
   function _0x2ba2d0() {
     const _0x183fc2 = _0x3ce505,
@@ -55926,7 +55983,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       }
     }
   });
-  async function _ephoneNovelSources(story, personaDb) {
+  async function _ephoneNovelCast(story, personaDb, historyLimit = story.settings?.contextLimit) {
     const settings = story.settings || {};
     if (settings.referenceSpaceDatabase && settings.referenceSpaceDatabase !== personaDb.name)
       throw new Error("这部作品引用的是另一个空间的人物。请回到原空间继续，或在作品设定中重新选择本空间的角色后保存。");
@@ -55938,9 +55995,13 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       { identity: window.ephonePlayerIdentity, groupContext: window.ephoneGroupContext });
     const player = !settings.userPersonaId && binding?.key
       ? window.ephonePlayerIdentity.choices(chats, npcs).find((p) => p.key === binding.key) : null;
-    const context = window.EPhoneNovelContext.build({ selectedIds: settings.charIds, chats, npcs, relations, player,
-      historyLimit: settings.contextLimit, groupContext: window.ephoneGroupContext, identity: window.ephonePlayerIdentity,
+    return window.EPhoneNovelContext.build({ selectedIds: settings.charIds, chats, npcs, relations, player,
+      historyLimit, groupContext: window.ephoneGroupContext, identity: window.ephonePlayerIdentity,
       formatTime: window.EPhoneMarketAdapter.formatTime, aliases: aliases?.aliases || {} });
+  }
+  async function _ephoneNovelSources(story, personaDb) {
+    const settings = story.settings || {};
+    const context = await _ephoneNovelCast(story, personaDb);
     if (context.warnings.length) throw new Error(context.warnings.join("；") + "。请到作品设定重新勾选，避免使用缺失的人物资料。");
     if (settings.userPersonaId) {
       const preset = (await _0x24f906.personaPresets.toArray()).find((row) => String(row.id) === String(settings.userPersonaId));
@@ -56091,7 +56152,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       const continuity = window.EPhoneNovelContext.continuity(chapters, context.people);
       const hasContinuationText = Boolean(continuation?.chapter.content?.trim());
       const progression = window.EPhoneNovelContext.progression({ hasPrevious: Boolean(previous), completing: hasContinuationText });
-      const notebook = window.EPhoneNovelContext.notebookContext(story.plotNotebook).text;
+      const notebook = window.EPhoneNovelContext.notebookContext(story.plotNotebook, context.people).text;
       let prompt = "# 写作任务\n你是小说创作者，使用所选作者「" + author.name + "」的文风：\n" + (author.style || "自然流畅，人物鲜明") +
         "\n本作品《" + story.title + "》的第" + (chapters.length + 1) + "章，正文目标约" + target + "字。以完整场景、自然对话、人物行动和合理节奏组织内容，不为凑字数重复，也不要只写摘要或开头。\n" +
         "# 使用资料的约束\n先完整核对人物档案、关系双方的身份/年龄/辈分、说话习惯和已发生事实，再写正文。不把群聊当作一个人物，不互换档案里的‘我’，不凭同群就编造亲属/师徒/恋爱关系。称呼和行为必须与明确关系一致。\n" +
@@ -56282,13 +56343,16 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     if (_0x5576d5.activeStoryId !== story.id) return;
     const host = document.getElementById("gr-chapter-list-content"); host.replaceChildren();
     const chapters = _ephoneNovelVisibleChapters(story), counts = chapters.map(chapter => window.EPhoneNovelChapters.count(chapter.content));
-    document.getElementById("gr-total-chapters").textContent = "共 " + chapters.length + " 章 · " + counts.reduce((a, b) => a + b, 0).toLocaleString() + " 字";
+    const resume = _ephoneNovelReading.latest(story.id, story.readingPosition);
+    const readIndex = resume ? window.EPhoneNovelReading.resolve(story.chapters, resume).chapterIndex : -1;
+    const unread = chapters.filter((chapter, index) => index > readIndex && !chapter.generating).length;
+    document.getElementById("gr-total-chapters").textContent = "共 " + chapters.length + " 章 · 待读 " + unread + " 章 · " + counts.reduce((a, b) => a + b, 0).toLocaleString() + " 字";
     chapters.forEach((chapter, index) => {
       const row = document.createElement("div"); row.className = "gr-sidebar-item"; row.dataset.index = index;
       if (index === _0x5576d5.currentChapterIndex) row.classList.add("active");
       const title = document.createElement("div"); title.className = "gr-catalog-title";
       title.textContent = (index + 1) + ". " + (chapter.generating ? "生成中…" : chapter.title || "无题"); row.append(title);
-      row.onclick = () => { _0x5dec3b(story.id, index); _0x1db439(); };
+      row.onclick = () => { _0x5dec3b(story.id, index, { preview: !!chapter.generating }); _0x1db439(); };
       host.append(row);
       if (chapter.generating) {
         const progress = document.createElement("small");
@@ -56307,6 +56371,13 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       row.append(meta);
       if (chapter.summary) { const summary = document.createElement("div"); summary.className = "gr-catalog-summary"; summary.textContent = (chapter.summaryStale ? "摘要待更新 · " : "") + chapter.summary; row.append(summary); }
       const actions = document.createElement("div"); actions.className = "gr-catalog-actions";
+      const peek = readerButton("临时翻看", () => { _0x1db439(); return _0x5dec3b(story.id, index, { preview: true }); });
+      const fork = readerButton("从这里分支", () => openNovelBranch(story.id, index, chapter));
+      peek.classList.add("gr-catalog-peek");
+      fork.classList.add("gr-catalog-fork");
+      peek.addEventListener("click", event => event.stopPropagation());
+      fork.addEventListener("click", event => event.stopPropagation());
+      actions.append(peek, fork);
       for (const [label, name, handler] of [["编辑", "edit", _ephoneOpenChapterEditor], ["删除", "delete", _ephoneOpenChapterDelete]]) {
         const button = document.createElement("button"); button.type = "button"; button.className = "gr-chapter-action gr-catalog-" + name; button.textContent = label;
         button.disabled = _ephoneChapterBusy(story.id);
@@ -56333,6 +56404,56 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     if (list.some(item => item.content === snapshot.content && item.title === snapshot.title && item.summary === snapshot.summary && item.summaryStale === snapshot.summaryStale && item.generationPartial === snapshot.generationPartial)) return;
     story.chapterVersions = { ...story.chapterVersions, [key]: [...list, snapshot] };
   }
+  async function openNovelBranch(storyId, index, expected) {
+    const table = _0x24f906.grStories;
+    const story = await table.get(storyId);
+    if (!story || !_ephoneNovelReaderIsCurrent(storyId)) return;
+    _0x1db439();
+    showReaderDialog("从第 " + (index + 1) + " 章分支");
+    const form = document.createElement("form");
+    const title = document.createElement("input"), label = document.createElement("label"), hint = document.createElement("p");
+    title.value = story.title + "（分支）";
+    title.required = true;
+    label.textContent = "分支书名";
+    label.append(title);
+    hint.textContent = "分支会复制前 " + (index + 1) + " 章、这些章节的旧稿和有出处的手账。此后的剧情独立书写。";
+    const submit = document.createElement("button"), status = document.createElement("p");
+    submit.type = "submit";
+    submit.className = "gr-main-btn";
+    submit.textContent = "创建分支";
+    status.setAttribute("role", "status");
+    form.append(label, hint, submit, status);
+    localBody.append(form);
+    form.onsubmit = async event => {
+      event.preventDefault();
+      const name = title.value.trim();
+      if (submit.disabled || !name) return;
+      submit.disabled = true;
+      try {
+        const id = await table.db.transaction("rw", table, async () => {
+          const fresh = await table.get(storyId);
+          if (!fresh || JSON.stringify(fresh.chapters[index]) !== JSON.stringify(expected))
+            throw new Error("分支起点已变化，请从目录重新选择。");
+          const chapters = fresh.chapters.slice(0, index + 1).map(chapter => {
+            const { generationReservation, ...saved } = chapter;
+            return saved;
+          });
+          const keys = new Set(chapters.map(chapterKey));
+          const plotNotebook = (fresh.plotNotebook || []).filter(note => keys.has(note?.source?.key ?? note?.chapterKey));
+          const chapterVersions = Object.fromEntries(Object.entries(fresh.chapterVersions || {}).filter(([key]) => keys.has(key)));
+          return table.add({ title: name, authorId: fresh.authorId, settings: fresh.settings, chapters, plotNotebook, chapterVersions,
+            branchOrigin: { id: storyId, title: fresh.title, chapter: index + 1 }, lastUpdated: Date.now() });
+        });
+        if (form.isConnected && _ephoneNovelReaderIsCurrent(storyId)) {
+          localDialog.close();
+          await _0x5dec3b(id, index, { preview: false });
+        }
+      } catch (error) { status.textContent = error.message; }
+      finally { submit.disabled = false; }
+    };
+    title.focus();
+    title.select();
+  }
   function catalogProgress() {
     const raw = _0x5576d5.previewRaw;
     if (raw !== progressRaw) {
@@ -56343,7 +56464,9 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     return _0x5576d5.phase?.includes("尚未收到正文") || raw ? "等待正文" : "等首字";
   }
   let progressRaw = "", progressWords = 0;
-  let selectedExcerpt = null, returnPoint = null;
+  let selectedExcerpt = null, returnPoint = null, previewStoryId = null;
+  document.getElementById("gr-preview-exit").onclick = () => _0x5dec3b(previewStoryId, undefined, { preview: false });
+  document.getElementById("gr-preview-save").onclick = () => _0x5dec3b(previewStoryId, _0x5576d5.currentChapterIndex, { scrollTop: readerHost.scrollTop, preview: false });
   const localDialog = document.getElementById("gr-local-reader-dialog");
   const localBody = document.getElementById("gr-local-body");
   const readerHost = document.getElementById("gr-reader-content");
@@ -56412,8 +56535,8 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
   }
   async function jumpToExcerpt(id, index, source) {
     if (!_ephoneNovelReaderIsCurrent(id)) return;
-    const previous = { id, index: _0x5576d5.currentChapterIndex, top: readerHost.scrollTop, key: _ephoneNovelReaderChapter && chapterKey(JSON.parse(_ephoneNovelReaderChapter.chapter)) };
-    await _0x5dec3b(id, index);
+    const previous = { id, index: _0x5576d5.currentChapterIndex, top: readerHost.scrollTop, preview: previewStoryId === id, key: _ephoneNovelReaderChapter && chapterKey(JSON.parse(_ephoneNovelReaderChapter.chapter)) };
+    await _0x5dec3b(id, index, { preview: true });
     if (!_ephoneNovelReaderIsCurrent(id) || _0x5576d5.currentChapterIndex !== index) return;
     const body = readerHost.querySelector(".gr-chapter-text");
     if (!returnPoint) returnPoint = previous;
@@ -56423,7 +56546,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     const top = readerHost.scrollTop + range.getBoundingClientRect().top - readerHost.getBoundingClientRect().top - readerHost.clientHeight / 4;
     const story = await _0x24f906.grStories.get(id);
     if (!_ephoneNovelReaderIsCurrent(id) || _0x5576d5.currentChapterIndex !== index || !story) return;
-    _ephoneNovelReading.mount(story, index, { scrollTop: Math.max(0, top) });
+    _ephoneNovelReading.mount(story, index, { scrollTop: Math.max(0, top), preview: true });
     if (window.CSS?.highlights && window.Highlight) CSS.highlights.set("gr-found", new Highlight(range));
   }
   document.getElementById("gr-search-return").onclick = async () => {
@@ -56433,7 +56556,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     const book = await _0x24f906.grStories.get(p.id);
     if (!book || !_ephoneNovelReaderIsCurrent(p.id)) return;
     const index = p.key ? book.chapters.findIndex(chapter => chapterKey(chapter) === p.key) : p.index;
-    if (index >= 0) await _0x5dec3b(p.id, index, { scrollTop: p.top });
+    if (index >= 0) await _0x5dec3b(p.id, index, { scrollTop: p.top, preview: p.preview });
     else { syncReadingActions(p.id); alert("原章节已删除。"); }
   };
   document.getElementById("gr-book-search").onclick = async () => {

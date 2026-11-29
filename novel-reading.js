@@ -40,7 +40,7 @@
     return { chapterIndex: index, bookmark: bookmark ? { ...bookmark, chapterIndex: index } : null };
   }
   function create({ element, visible, blocked = () => false, save, scope = "default" }) {
-    const cache = new Map(), pending = new Map(), scheduled = new Map();
+    const cache = new Map(), pending = new Map(), scheduled = new Map(), previewPositions = new Map();
     const storageKey = "ephone_novel_reading_pending_v1:" + scope;
     const key = id => typeof id + ":" + String(id);
     const entryKey = entry => JSON.stringify([key(entry.id), entry.position.chapterIndex, entry.position.chapterSignature]);
@@ -66,7 +66,12 @@
     }
     function remember(position) {
       if (!current) return;
-      const id = current.id, old = latest(id, null);
+      const id = current.id;
+      if (current.preview) {
+        previewPositions.set(entryKey({ id, position }), position);
+        return;
+      }
+      const old = latest(id, null);
       const next = { ...position, updatedAt: Math.max(Date.now(), (old?.updatedAt || 0) + 1) };
       const entry = { id, position: next };
       cache.set(key(id), next); pending.set(entryKey(entry), entry);
@@ -107,14 +112,16 @@
         else current.index = position.chapterIndex;
       }
     }
-    function mount(story, index, { scrollTop, live = false } = {}) {
+    function mount(story, index, { scrollTop, live = false, preview = false } = {}) {
       const token = ++epoch;
       if (!story.chapters[index]) { unmount(); return; }
       const sig = signature(story.chapters[index]);
-      const journalled = pending.get(entryKey({ id: story.id, position: { chapterIndex: index, chapterSignature: sig } }))?.position;
+      const bookmarkKey = entryKey({ id: story.id, position: { chapterIndex: index, chapterSignature: sig } });
+      const journalled = pending.get(bookmarkKey)?.position;
       const stored = chapterPosition(story, index, sig);
-      const bookmark = journalled && (!stored || journalled.updatedAt > stored.updatedAt) ? journalled : stored;
-      current = { id: story.id, index, signature: sig, live, interacted: false };
+      const saved = journalled && (!stored || journalled.updatedAt > stored.updatedAt) ? journalled : stored;
+      const bookmark = (preview ? previewPositions.get(bookmarkKey) : null) || saved;
+      current = { id: story.id, index, signature: sig, live, preview, interacted: false };
       paused = false; restoring = true;
       function apply() {
         if (epoch !== token || !current || current.interacted) return;
@@ -140,7 +147,7 @@
     element.addEventListener("scrollend", () => flush());
     root.addEventListener?.("pagehide", () => flush(false));
     root.document?.addEventListener("visibilitychange", () => { if (root.document.hidden) flush(false); });
-    return Object.freeze({ latest, mount, flush, unmount, adopt, pause: id => { if (current?.id === id) paused = true; }, resume: () => { paused = false; },
+    return Object.freeze({ latest, mount, flush, unmount, adopt, clearPreview: () => previewPositions.clear(), pause: id => { if (current?.id === id) paused = true; }, resume: () => { paused = false; },
       forget: id => { adopt(id, null); if (current?.id === id) unmount(); } });
   }
   return Object.freeze({ signature, resolve, positionUpdate, create });
