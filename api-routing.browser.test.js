@@ -20,7 +20,7 @@ const { chromium } = require("playwright-core"), { dailyReply } = require("./bro
       const body = route.request().postDataJSON(), prompt = native ? body.contents[0].parts[0].text : body.messages[0].content;
       const primary = url.startsWith("https://route-primary.invalid/"); requests.push({ primary, native, prompt, model: body.model });
       if (native) {
-        assert.ok(url.includes("native-aux-model")); assert.equal(new URL(url).searchParams.get("key"), "fake-native-key");
+        assert.ok(url.includes("native-aux-model")); assert.equal(route.request().headers()["x-goog-api-key"], "fake-native-key"); assert.ok(!new URL(url).searchParams.has("key"));
         return route.fulfill({ contentType: "application/json", body: JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"result":"native auxiliary success"}' }] }, finishReason: "STOP" }] }) });
       }
       assert.equal(body.model, primary ? "reply-model" : "aux-model");

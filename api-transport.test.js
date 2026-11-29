@@ -3,7 +3,7 @@ const assert = require("node:assert/strict"), fs = require("node:fs"), vm = requ
   const nodes = new Map(), stored = new Map(), calls = [];
   const node = (id) => { if (!nodes.has(id)) nodes.set(id, { value: "", handlers: {}, addEventListener(type, fn) { this.handlers[type] = fn; } }); return nodes.get(id); };
   const table = { get: async (key) => structuredClone(stored.get(key)), put: async (value) => stored.set(value.id, structuredClone(value)), db: { transaction: async (...args) => args.at(-1)() } };
-  const root = { fetch: async (...args) => { calls.push(args); return new Response("okay"); } };
+  const root = { EPhoneTwinTailProvider: require("./twintail-provider.js"), fetch: async (...args) => { calls.push(args); return new Response("okay"); } };
   vm.runInNewContext(fs.readFileSync("api-transport.js", "utf8"), { window: root, document: { getElementById: node, addEventListener() {} }, URL, Headers, structuredClone, location: { href: "https://yareennagqminoura474-coder.github.io/330/" }, queueMicrotask });
   node("proxy-url").value = "https://one.example/v1"; node("secondary-proxy-url").value = "https://two.example"; node("image-api-baseUrl").value = "https://one.example/v1";
   await root.ephoneApiTransport.init({ db: { globalSettings: table, apiPresets: { toArray: async () => [] }, apiConfig: { get: async () => null } }, settings: () => ({}) });
@@ -33,5 +33,19 @@ const assert = require("node:assert/strict"), fs = require("node:fs"), vm = requ
   await root.fetch("https://one.example/v1/chat/completions", { method: "POST", body: "relay-body", ephoneReceiveMode: "xhr" });
   assert.equal(xhrCalls.length, 1, "the XHR receive mode cannot bypass the relay's redirect:error policy");
   assert.equal(calls.length, nativeBefore + 1); assert.ok(calls.at(-1)[0].includes("/relay")); assert.equal(calls.at(-1)[1].body, "relay-body");
+  const officialURL = "https://us-central1-aiplatform.googleapis.com/v1/projects/sample-project/locations/us-central1/endpoints/openapi/chat/completions";
+  const requestBefore = calls.length;
+  const vertexOptions = { method: "POST", headers: { Authorization: "Bearer fake-oauth-test" }, body: '{"model":"google/test","stream":true}', ephoneReceiveMode: "xhr" };
+  await root.fetch(officialURL, vertexOptions);
+  assert.equal(calls.length, requestBefore + 1);
+  assert.equal(calls.at(-1)[0], officialURL);
+  assert.equal(calls.at(-1)[1].headers.get("Authorization"), "Bearer fake-oauth-test");
+  assert.equal(calls.at(-1)[1].redirect, "error");
+  assert.equal(calls.at(-1)[1].body, vertexOptions.body);
+  await assert.rejects(root.fetch(officialURL, { ...vertexOptions, headers: {} }), /OAuth/);
+  assert.equal(calls.length, requestBefore + 1);
+  await root.fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", { ...vertexOptions });
+  assert.equal(calls.at(-1)[1].headers.get("Authorization"), "Bearer fake-oauth-test");
+  assert.equal(calls.at(-1)[1].headers.get("x-goog-api-key"), null);
   console.log("PASS: address-specific explicit opt-in, unchanged direct defaults and local requests, shared selection and snapshots, independent addresses, missing-token fail-closed, native key headers, exact body/signal, no retries");
 })().catch((error) => { console.error(error); process.exitCode = 1; });

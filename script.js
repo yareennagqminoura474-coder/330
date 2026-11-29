@@ -7724,6 +7724,10 @@ function _ephoneNormalizeApiBaseUrl(_ephoneUrl) {
 function _ephoneBuildApiEndpoint(_ephoneUrl, _ephoneEndpoint) {
   let _ephoneRaw = String(_ephoneUrl || "").trim();
   if (!_ephoneRaw) return "";
+  const provider = window.EPhoneTwinTailProvider;
+  if (provider?.isInvalidVertexBase(_ephoneRaw)) throw new Error("Vertex AI 地址需要官方项目、地区和 /endpoints/openapi 路径。");
+  const officialEndpoint = provider?.endpoint(_ephoneRaw, _ephoneEndpoint);
+  if (officialEndpoint) return officialEndpoint;
   const _ephoneHash = _ephoneRaw.indexOf("#");
   if (_ephoneHash >= 0) _ephoneRaw = _ephoneRaw.slice(0, _ephoneHash);
   const _ephoneQueryIndex = _ephoneRaw.indexOf("?");
@@ -7771,6 +7775,7 @@ async function _ephoneSendApi(_ephoneUrl, _ephoneOptions = {}) {
   let _ephoneTransport = "browser fetch";
   try {
     if (
+      !["vertex", "gemini", "gemini-chat", "openai"].includes(window.EPhoneTwinTailProvider?.describe(_ephoneUrl).id) &&
       _ephoneCapacitor?.isNativePlatform?.() &&
       typeof _ephoneNativeHttp?.request === "function" &&
       !_ephoneOptions.stream
@@ -55855,7 +55860,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
         await _ephoneRefreshNovelMemory();
         const prompt = core.prompt(batch, plan), instruction = "提炼输入各段的事实摘要，按指定 JSON 返回。";
         let response;
-        if (proxyUrl.includes("generativelanguage.googleapis.com")) {
+        if (window.EPhoneTwinTailProvider.isNativeGemini(proxyUrl)) {
           const request = _0x20e281(model, apiKey, prompt, [{ role: "user", content: instruction }]);
           const endpoint = new URL(request.url); endpoint.pathname = endpoint.pathname.replace(/:generateContent$/, ":streamGenerateContent"); endpoint.searchParams.set("alt", "sse");
           response = await _ephoneNativeTextFetch(endpoint.href, { ...request.data, signal: job.controller.signal, ephoneReceiveMode: "xhr" });
@@ -56085,7 +56090,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       requestStartedAt = Date.now(); preparationMs = requestStartedAt - _0x5576d5.startedAt;
       const twinTailScope = "绿江小说";
       let response;
-      if (proxyUrl.includes("generativelanguage.googleapis.com")) {
+      if (window.EPhoneTwinTailProvider.isNativeGemini(proxyUrl)) {
         const request = _0x20e281(model, apiKey, prompt, [{ role: "user", content: writingInstruction }]);
         const endpoint = new URL(request.url);
         if (useStream) { endpoint.pathname = endpoint.pathname.replace(/:generateContent$/, ":streamGenerateContent"); endpoint.searchParams.set("alt", "sse"); }
@@ -57762,7 +57767,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
           signal?.throwIfAborted();
           const system = messages.filter((m) => m.role === "system").map((m) => m.content).join("\n\n");
           const rest = messages.filter((m) => m.role !== "system");
-          const native = String(proxyUrl).includes("generativelanguage.googleapis.com");
+          const native = window.EPhoneTwinTailProvider.isNativeGemini(proxyUrl);
           const gemini = native ? _0x20e281(model, apiKey, system, rest) : null;
           const params = {}; for (const k of ["temperature", "top_p", "presence_penalty", "frequency_penalty"]) if (Number.isFinite(gen[k])) params[k] = gen[k];
           const response = native ? await _ephoneNativeTextFetch(gemini.url, { ...gemini.data, signal }) : await _ephoneApiFetch(_ephoneBuildApiEndpoint(proxyUrl, "chat/completions"), {
@@ -57776,7 +57781,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
           const { proxyUrl, apiKey, model } = _ephoneApiFor("auxiliary");
           signal?.throwIfAborted();
           const user = [{ role: "user", content: "请按系统说明完成本次手动操作，返回完整JSON；不要解释或省略必填资料。" }];
-          const native = String(proxyUrl).includes("generativelanguage.googleapis.com");
+          const native = window.EPhoneTwinTailProvider.isNativeGemini(proxyUrl);
           const gemini = native ? _0x20e281(model, apiKey, prompt, user) : null;
           const response = native ? await _ephoneNativeTextFetch(gemini.url, { ...gemini.data, signal }) : await _ephoneApiFetch(_ephoneBuildApiEndpoint(proxyUrl, "chat/completions"), {
             method: "POST", signal, headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },

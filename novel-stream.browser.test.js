@@ -24,7 +24,7 @@ const { chromium } = require("playwright-core");
       if (req.method === "OPTIONS") return res.writeHead(204).end();
       if (req.method !== "POST") return res.writeHead(404).end();
       let source = ""; for await (const chunk of req) source += chunk;
-      const body = JSON.parse(source), native = url.pathname.startsWith("/native/"), primary = !url.pathname.startsWith("/secondary/") && (!native || url.searchParams.get("key") === "fake-native-primary");
+      const body = JSON.parse(source), native = url.pathname.startsWith("/native/"), primary = !url.pathname.startsWith("/secondary/") && (!native || req.headers["x-goog-api-key"] === "fake-native-primary");
       const call = { body, native, primary, url: req.url, headers: req.headers, n: ++serial, res, ended: false };
       call.expected = chapter(call.n); call.raw = tags(call.expected);
       const opening = "<novel_title>" + call.expected.title + "</novel_title><novel_content>";
@@ -32,7 +32,8 @@ const { chromium } = require("playwright-core");
       call.rest = call.raw.slice(call.prefix.length);
       calls.push(call);
       if (native) {
-        assert.equal(url.searchParams.get("key"), primary ? "fake-native-primary" : "fake-native-secondary");
+        assert.equal(req.headers["x-goog-api-key"], primary ? "fake-native-primary" : "fake-native-secondary");
+        assert.equal(url.searchParams.has("key"), false);
         assert.ok(url.pathname.includes(primary ? "stream-native-model" : "stream-native-aux-model"));
       } else {
         assert.equal(req.headers.authorization, primary ? "Bearer fake-primary" : "Bearer fake-secondary");

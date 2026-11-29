@@ -6,7 +6,8 @@
   const logKey = "ephone.twintail.requests.v1";
   const labels = { auto: "沿用接口预设", minimal: "最少", low: "低", medium: "中", high: "高", xhigh: "极高", follow: "跟随 QQ" };
   const timeoutChoices = { before: [0, 120, 180, 300, 600, 900], during: [0, 60, 90, 120, 180, 300] };
-  const defaults = { qq: "auto", novel: "auto", aux: "auto", before: 0, during: 0, recovery: false };
+  const defaultSwitches = { enabled: true, chatStream: false, advanced: false };
+  const defaults = { ...defaultSwitches, qq: "auto", novel: "auto", aux: "auto", before: 0, during: 0, recovery: false, vertexPass: true, clean: false };
   const tasks = ["qq", "novel", "aux"];
   const responseEntries = new WeakMap();
   const recoveryEpoch = new Map();
@@ -17,11 +18,13 @@
   }
   function valid(data) {
     return data && tasks.every(key => typeof data[key] === "string" && Object.hasOwn(labels, data[key]) && (key !== "qq" || data[key] !== "follow")) &&
-      (data.recovery === undefined || typeof data.recovery === "boolean") &&
+      [...Object.keys(defaultSwitches), "recovery", "vertexPass", "clean"].every(key => data[key] === undefined || typeof data[key] === "boolean") &&
       Object.keys(timeoutChoices).every(key => data[key] === undefined || timeoutChoices[key].includes(data[key]));
   }
   const previous = stored(settingsKey, null);
-  let levels = valid(previous) ? { ...defaults, ...previous } : { ...defaults };
+  const legacy = stored("ephone.twintail.v5", {});
+  const oldSwitches = Object.fromEntries(Object.keys(defaultSwitches).filter(key => typeof legacy[key] === "boolean").map(key => [key, legacy[key]]));
+  let levels = { ...defaults, ...oldSwitches, ...(valid(previous) ? Object.fromEntries(Object.keys(defaults).filter(key => Object.hasOwn(previous, key)).map(key => [key, previous[key]])) : {}) };
   let history = stored(logKey, []);
   history = Array.isArray(history) ? history.filter(row => row && typeof row.result === "string") : [];
   for (const row of history) {
@@ -32,48 +35,73 @@
     if (node) node.textContent = history.filter(row => (row.space || "default") === space()).map(row => {
       const when = new Date(row.time).toLocaleString();
       const elapsed = row.elapsed == null ? "" : " · " + (row.elapsed / 1000).toFixed(1) + " 秒";
-      return when + " · " + row.label + " · " + row.model + " · " + labels[row.level] + " · " + row.result + elapsed;
+      const route = row.provider ? " · " + row.provider + " · " + row.host : "";
+      const policy = row.vertexPass ? "请求直通" : labels[row.level];
+      return when + " · " + row.label + route + " · " + row.model + " · " + policy + " · " + row.result + elapsed;
     }).join("\n") || "暂无请求";
   }
   function saveSettings(data) {
-    const next = Object.fromEntries(Object.entries(defaults).map(([key, value]) => [key, data[key] ?? value]));
+    const next = Object.fromEntries(Object.entries(defaults).map(([key, value]) => [key, data[key] ?? (Object.hasOwn(defaultSwitches, key) ? levels[key] : value)]));
     root.localStorage.setItem(settingsKey, JSON.stringify(next));
     levels = next;
+    root.EPhoneTwinTail?.syncSettings?.();
   }
   function saveHistory() {
     try { root.localStorage.setItem(logKey, JSON.stringify(history)); } catch {}
     displayHistory();
   }
-  async function send(forward, url, options, label = "辅助文字任务") {
-    if (options.method?.toUpperCase() !== "POST" || typeof options.body !== "string") return forward(url, options);
-    const path = new URL(url, root.location?.href).pathname;
+  function cleanMessages(messages) {
+    const controls = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g;
+    const clean = value => typeof value === "string" ? value.replace(controls, "") : value;
+    for (const message of messages) {
+      if (!message || typeof message !== "object") continue;
+      if (typeof message.content === "string") message.content = clean(message.content);
+      for (const parts of [message.parts, message.content]) {
+        if (Array.isArray(parts)) for (const part of parts) {
+          if (typeof part?.text === "string") part.text = clean(part.text);
+        }
+      }
+    }
+  }
+  function prepareRequest(url, options, label = "辅助文字任务") {
+    if (options.method?.toUpperCase() !== "POST" || typeof options.body !== "string") return null;
+    const target = new URL(url, root.location?.href), path = target.pathname;
     const native = /:(?:streamGenerateContent|generateContent)$/.test(path);
-    if (!native && !/\/chat\/completions\/?$/.test(path)) return forward(url, options);
+    if (!native && !/\/chat\/completions\/?$/.test(path)) return null;
     let body;
-    try { body = JSON.parse(options.body); } catch { return forward(url, options); }
-    if (!Array.isArray(native ? body?.contents : body?.messages)) return forward(url, options);
+    try { body = JSON.parse(options.body); } catch { return null; }
+    if (!Array.isArray(native ? body?.contents : body?.messages)) return null;
     const task = taskFor(label);
     if (task === "aux" && (body.contents || body.messages).some(message => {
       const parts = message?.parts || message?.content;
       return Array.isArray(parts) && parts.some(part => part?.inline_data || part?.inlineData || part?.fileData || /^(?:image|audio|video)/.test(part?.type));
-    })) return forward(url, options);
+    })) return null;
     const level = levels[task] === "follow" ? levels.qq : levels[task];
-    if (level !== "auto") {
+    const provider = root.EPhoneTwinTailProvider?.describe(target.href);
+    const vertexPass = levels.vertexPass && provider?.id === "vertex";
+    if (levels.clean && !vertexPass) cleanMessages(body.messages || [...body.contents, body.systemInstruction, body.system_instruction]);
+    if (level !== "auto" && !vertexPass) {
       if (native) {
         const config = body.generationConfig ||= {};
         const thinking = config.thinkingConfig ||= {};
         delete thinking.thinkingBudget;
         thinking.thinkingLevel = level.toUpperCase();
       } else body.reasoning_effort = level;
-      options = { ...options, body: JSON.stringify(body) };
     }
+    if (!vertexPass && (level !== "auto" || levels.clean)) options = { ...options, body: JSON.stringify(body) };
     const model = native ? path.split("/").pop().split(":")[0] : body.model;
-    const entry = { time: Date.now(), space: space(), label, model: String(model || "默认模型").slice(0, 140), level, result: "等待响应" };
+    return { options, task, model: String(model || "默认模型").slice(0, 140), level, provider: provider?.label, host: target.host, vertexPass };
+  }
+  async function send(forward, url, options, label = "辅助文字任务") {
+    const prepared = prepareRequest(url, options, label);
+    if (!prepared) return forward(url, options);
+    const { options: request, task, ...diagnostics } = prepared;
+    const entry = { ...diagnostics, time: Date.now(), space: space(), label, result: "等待响应" };
     history.unshift(entry);
     history.length = Math.min(history.length, 30);
     saveHistory();
     try {
-      const response = await forward(url, options);
+      const response = await forward(url, request);
       entry.result = "HTTP " + response.status;
       entry.elapsed = Date.now() - entry.time;
       if (task !== "aux" && response.ok) {
@@ -151,7 +179,7 @@
         }
         select.value = levels[key];
         select.onchange = () => {
-          try { saveSettings({ ...levels, [key]: select.value }); feedback.textContent = "设置已保存"; }
+          try { saveSettings({ ...levels, [key]: select.value }); syncExtras(); feedback.textContent = "设置已保存"; }
           catch { select.value = levels[key]; feedback.textContent = "保存失败，请检查浏览器存储空间"; }
         };
       }
@@ -161,10 +189,19 @@
       if (!select.options.length) for (const seconds of choices) select.add(new Option(seconds ? seconds + " 秒" : "关闭", seconds));
       select.onchange = () => update(key, Number(select.value));
     }
-    get("recovery-enabled").onchange = event => update("recovery", event.target.checked);
+    for (const [id, key] of [["recovery-enabled", "recovery"], ["vertex-pass", "vertexPass"], ["clean", "clean"]]) get(id).onchange = event => update(key, event.target.checked);
+    get("profile").onchange = event => {
+      const value = event.target.value;
+      if (!value) return;
+      try { saveSettings({ ...levels, qq: value, novel: value, aux: value }); sync(); syncExtras(); feedback.textContent = "预设已保存"; }
+      catch { syncExtras(); feedback.textContent = "保存失败，请检查浏览器存储空间"; }
+    };
     function syncExtras() {
       for (const key of Object.keys(timeoutChoices)) get(key).value = levels[key];
       get("recovery-enabled").checked = levels.recovery;
+      get("vertex-pass").checked = levels.vertexPass;
+      get("clean").checked = levels.clean;
+      get("profile").value = ["auto", "low"].find(value => tasks.every(key => levels[key] === value)) || "";
     }
     function update(key, value) {
       try { saveSettings({ ...levels, [key]: value }); feedback.textContent = "设置已保存"; }
@@ -221,6 +258,11 @@
     displayHistory();
     if (!dialog.open) dialog.showModal();
   }
-  root.EPhoneTwinTailControls = { send, openPanel, finish, checkpoint,
+  root.EPhoneTwinTailControls = { send, prepareRequest, openPanel, finish, checkpoint,
+    getSettings: () => ({ ...levels }),
+    updateSettings(data) {
+      if (!valid(data)) throw new Error("双马尾设置格式无效");
+      saveSettings(data);
+    },
     get idleOptions() { return { idleBeforeMs: levels.before * 1000, idleDuringMs: levels.during * 1000 }; } };
 })(typeof window === "undefined" ? globalThis : window);

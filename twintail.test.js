@@ -51,7 +51,7 @@ test("request settings keep each task independent and never repeat a rejected or
   const context = { URL, localStorage: { getItem: key => records.get(key), setItem: (key, value) => records.set(key, value) } };
   vm.runInNewContext(fs.readFileSync(require.resolve("./twintail-engine"), "utf8"), context);
   const plugin = context.EPhoneTwinTailControls;
-  const url = "https://example.invalid/v1/chat/completions";
+  const url = "https://example.invalid/v1/chat/completions?key=mock-query-key";
   const options = { method: "POST", body: JSON.stringify({ messages: [{ role: "user", content: "private test prose" }], model: "test" }), signal: new AbortController().signal };
   let requests = 0, actual;
   const response = new Response("test");
@@ -67,7 +67,7 @@ test("request settings keep each task independent and never repeat a rejected or
   assert.equal(requests, 3);
   const history = records.get("ephone.twintail.requests.v1");
   assert.match(history, /已取消/);
-  assert.doesNotMatch(history, /private test prose|example.invalid/);
+  assert.doesNotMatch(history, /private test prose|mock-query-key/);
 });
 
 
@@ -93,4 +93,34 @@ test("opt-in stream protection ignores heartbeats and returns all received text"
     streams.read(new Response(new ReadableStream({ start() {} })), { idleBeforeMs: 15 }),
     error => error.code === "EPHONE_STREAM_IDLE" && error.stats.idleProtection,
   );
+});
+
+
+test("Vertex pass-through preserves the original request, and other providers keep their own policies", () => {
+  const vm = require("node:vm"), fs = require("node:fs");
+  const provider = require("./twintail-provider");
+  const values = new Map([["ephone.twintail.v5", '{"enabled":true,"chatStream":true,"advanced":true}']]);
+  const context = { URL, EPhoneTwinTailProvider: provider, localStorage: { getItem: key => values.get(key), setItem: (key, value) => values.set(key, value) } };
+  vm.runInNewContext(fs.readFileSync(require.resolve("./twintail-engine"), "utf8"), context);
+  const controls = context.EPhoneTwinTailControls;
+  assert.equal(controls.getSettings().chatStream, true);
+  controls.updateSettings({ ...controls.getSettings(), qq: "low", clean: true });
+  const messages = [{ role: "system", content: "世界书\u0000\n记忆" }, { role: "user", content: "继续" }];
+  const options = { method: "POST", body: JSON.stringify({ model: "google/mock", messages, stream: true }) };
+  const vertex = "https://aiplatform.googleapis.com/v1/projects/mock/locations/global/endpoints/openapi";
+  const endpoint = provider.endpoint(vertex, "chat/completions");
+  assert.equal(endpoint, vertex + "/chat/completions");
+  assert.equal(controls.prepareRequest(endpoint, options, "QQ 回复").options, options);
+  const lookalike = endpoint.replace(".googleapis.com", ".googleapis.com.example.invalid");
+  assert.equal(provider.describe(lookalike).id, "compatible");
+  const outgoing = JSON.parse(controls.prepareRequest(lookalike, options, "QQ 回复").options.body);
+  assert.deepEqual(outgoing.messages, [{ role: "system", content: "世界书\n记忆" }, messages[1]]);
+  assert.equal(outgoing.reasoning_effort, "low");
+  assert.equal(controls.prepareRequest("https://example.invalid/v1/images/generations", options), null);
+  controls.updateSettings({ ...controls.getSettings(), vertexPass: false });
+  assert.equal(JSON.parse(controls.prepareRequest(endpoint, options, "QQ 回复").options.body).reasoning_effort, "low");
+  const reloaded = { ...context };
+  vm.runInNewContext(fs.readFileSync(require.resolve("./twintail-engine"), "utf8"), reloaded);
+  assert.equal(reloaded.EPhoneTwinTailControls.getSettings().vertexPass, false);
+  assert.equal(reloaded.EPhoneTwinTailControls.getSettings().chatStream, true);
 });

@@ -4,11 +4,13 @@
   const storageKey = "ephone.twintail.v5";
   let settings = { enabled: true, chatStream: false, advanced: false };
   try { Object.assign(settings, JSON.parse(root.localStorage.getItem(storageKey))); } catch {}
+  const switches = () => root.EPhoneTwinTailControls?.getSettings() || settings;
+  let syncSettings = () => {};
   const active = new Set();
   let last = null, clock;
 
   function send(forward, url, options, label) {
-    if (!settings.enabled || !settings.advanced || !root.EPhoneTwinTailControls) return forward(url, options);
+    if (!switches().enabled || !switches().advanced || !root.EPhoneTwinTailControls) return forward(url, options);
     return root.EPhoneTwinTailControls.send(forward, url, options, label);
   }
 
@@ -69,13 +71,13 @@
     root.document.getElementById("twintail-view").hidden = !currentLast?.raw;
   }
   function streamSettings() {
-    return settings.advanced ? root.EPhoneTwinTailControls?.idleOptions : undefined;
+    return switches().advanced ? root.EPhoneTwinTailControls?.idleOptions : undefined;
   }
   async function read(response, options, label) {
-    if (!settings.enabled) return root.EPhoneNovelStream.read(response, options);
+    if (!switches().enabled) return root.EPhoneNovelStream.read(response, options);
     const run = { label, space: root.EPHONE_SPACE_ID, activity: Date.now(), phase: "等待正文", raw: "", done: false };
     const controls = root.EPhoneTwinTailControls;
-    const save = settings.advanced ? controls?.checkpoint(label) : undefined;
+    const save = switches().advanced ? controls?.checkpoint(label) : undefined;
     active.add(run); show();
     clock ??= root.setInterval(show, 1000);
     try {
@@ -109,8 +111,8 @@
     return target.href;
   }
   async function chat(response, signal, label, streaming) {
-    if (!streaming && !(settings.enabled && response.headers?.get("content-type")?.toLowerCase().includes("text/event-stream"))) {
-      const controls = settings.enabled && settings.advanced && root.EPhoneTwinTailControls;
+    if (!streaming && !(switches().enabled && response.headers?.get("content-type")?.toLowerCase().includes("text/event-stream"))) {
+      const controls = switches().enabled && switches().advanced && root.EPhoneTwinTailControls;
       if (!controls) return response.json();
       const save = controls.checkpoint(label);
       try {
@@ -140,7 +142,8 @@
     const advanced = doc.getElementById("twintail-advanced"), open = doc.getElementById("twintail-open");
     if (!enabled || !stream) return;
     const panelEnabled = doc.getElementById("twintail-panel-enabled"), panelAdvanced = doc.getElementById("twintail-panel-advanced");
-    const sync = () => {
+    const sync = syncSettings = () => {
+      const settings = switches();
       enabled.checked = !!settings.enabled;
       stream.checked = !!settings.chatStream; stream.disabled = !enabled.checked;
       advanced.checked = !!settings.advanced; advanced.disabled = !enabled.checked;
@@ -149,9 +152,8 @@
     };
     sync();
     for (const [element, field] of [[enabled, "enabled"], [stream, "chatStream"], [advanced, "advanced"], [panelEnabled, "enabled"], [panelAdvanced, "advanced"]]) element.onchange = () => {
-      settings[field] = element.checked;
-      try { root.localStorage.setItem(storageKey, JSON.stringify(settings)); } catch {}
-      sync();
+      try { root.EPhoneTwinTailControls.updateSettings({ ...switches(), [field]: element.checked }); }
+      catch { sync(); root.alert("保存失败，请检查浏览器存储空间。"); }
     };
     for (const button of [open, doc.getElementById("twintail-chat-open"), doc.getElementById("twintail-novel-open")]) {
       if (button) button.onclick = () => { sync(); root.EPhoneTwinTailControls.openPanel(); };
@@ -170,8 +172,8 @@
     if (!dialog.open) dialog.showModal();
     return { ok: true, chars: text.length };
   }
-  root.EPhoneTwinTail = { arrayDecoder, read, chat, nativeUrl, send, showRecovered,
-    get advanced() { return !!(settings.enabled && settings.advanced); },
-    get chatStream() { return !!(settings.enabled && settings.chatStream); } };
+  root.EPhoneTwinTail = { arrayDecoder, read, chat, nativeUrl, send, showRecovered, syncSettings: () => syncSettings(),
+    get advanced() { const settings = switches(); return !!(settings.enabled && settings.advanced); },
+    get chatStream() { const settings = switches(); return !!(settings.enabled && settings.chatStream); } };
   if (root.document) mount();
 })(typeof window === "undefined" ? globalThis : window);

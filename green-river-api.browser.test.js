@@ -20,7 +20,7 @@ const { chromium } = require("playwright-core");
     await page.route("**/*", async (route) => {
       const request = route.request(), url = request.url(); if (url.startsWith(origin)) return route.continue();
       if (url.includes("unpkg.com/dexie")) return route.fulfill({ contentType: "application/javascript", body: fs.readFileSync(path.join(path.dirname(require.resolve("dexie")), "dexie.min.js"), "utf8") });
-      const native = url.startsWith("https://generativelanguage.googleapis.com/"), primary = native ? new URL(url).searchParams.get("key") === "fake-native-primary" : url.startsWith("https://gr-primary.invalid/");
+      const native = url.startsWith("https://generativelanguage.googleapis.com/"), primary = native ? request.headers()["x-goog-api-key"] === "fake-native-primary" : url.startsWith("https://gr-primary.invalid/");
       if (!native && !primary && !url.startsWith("https://gr-auxiliary.invalid/")) return route.abort();
       const body = request.postDataJSON(), prompt = JSON.stringify(body), novel = prompt.includes("写作任务");
       const call = { primary, native, novel, url, body, prompt }; calls.push(call);
@@ -36,7 +36,7 @@ const { chromium } = require("playwright-core");
         for (const key of ["max_tokens", "max_completion_tokens", "max_output_tokens", "stop"]) assert.equal(body[key], undefined, "novel requests must not add an output cap or stop sequence");
         assert.equal(body.generationConfig?.maxOutputTokens, undefined); assert.equal(body.generationConfig?.stopSequences, undefined);
       }
-      if (native) { assert.ok(url.includes(primary ? "novel-native-model" : "novel-native-aux-model")); assert.equal(new URL(url).searchParams.get("key"), primary ? "fake-native-primary" : "fake-native-secondary"); }
+      if (native) { assert.ok(url.includes(primary ? "novel-native-model" : "novel-native-aux-model")); assert.equal(request.headers()["x-goog-api-key"], primary ? "fake-native-primary" : "fake-native-secondary"); assert.ok(!new URL(url).searchParams.has("key")); }
       else { assert.equal(body.model, primary ? "novel-primary-model" : "auxiliary-model"); assert.equal(request.headers().authorization, primary ? "Bearer fake-primary" : "Bearer fake-auxiliary"); }
       if (novel && failPrimary) return route.fulfill({ status: 503, body: "isolated novel provider failure" });
       if (novel && upstreamFailure) return route.fulfill({ contentType: "text/event-stream", body: 'data: ' + JSON.stringify({ choices: [{ index: 0, delta: { content: "<novel_content>上游报错前已经收到的小说正文。" } }] }) + '\n\ndata: {"error":{"message":"An internal error has occurred.","type":"upstream_error","code":500}}data: [DONE]' });

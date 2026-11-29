@@ -44,6 +44,7 @@
       const key = base(el(input)?.value); if (!el(id)) continue;
       el(id).disabled = !key; el(id).value = key && row.routes[key] === "relay" ? "relay" : "direct";
     }
+    root.EPhoneTwinTailProvider?.refreshControls?.();
     if (el("api-relay-token") && document.activeElement !== el("api-relay-token")) el("api-relay-token").value = row.token || "";
   }
   function save(transform) {
@@ -114,12 +115,18 @@
   root.fetch = async function ephoneSelectedTransport(input, options = {}) {
     let url; try { url = new URL(typeof input === "string" || input instanceof URL ? input : input.url, location.href); } catch { return nativeFetch(input, options); }
     const method = String(options.method || input?.method || "GET").toUpperCase();
-    if (!adapter || !isApi(url, method)) return nativeFetch(input, options);
-    await queue; options.signal?.throwIfAborted();
-    if (!base(url.href) || row.routes[base(url.href)] !== "relay") return nativeFetch(input, options);
+    if (!isApi(url, method)) return nativeFetch(input, options);
+    if (adapter) await queue;
+    options.signal?.throwIfAborted();
+    const official = root.EPhoneTwinTailProvider?.prepare(url, options.headers || input?.headers, method);
+    if (!adapter || !base(url.href) || row.routes[base(url.href)] !== "relay") {
+      if (!official) return nativeFetch(input, options);
+      const { ephoneReceiveMode, ...transport } = options;
+      return browserFetch(url.href, { ...transport, method, headers: official.headers, redirect: "error", credentials: "omit", referrerPolicy: "no-referrer" });
+    }
     if (!/^[a-f0-9]{64}$/i.test(row.token || "")) throw new Error("已选择中转，但缺少中转授权码。请在 API 设置粘贴原中转完整链接或 64 位授权码；本次未直连或重发。");
     if (url.protocol !== "https:" || url.username || url.password) throw new Error("中转只支持无嵌入凭据的 HTTPS API 地址。");
-    const headers = new Headers(options.headers || input?.headers);
+    const headers = official?.headers || new Headers(options.headers || input?.headers);
     if (url.hostname === "generativelanguage.googleapis.com" && url.searchParams.has("key")) { headers.set("x-goog-api-key", url.searchParams.get("key")); url.searchParams.delete("key"); }
     headers.set("X-EPhone-Target", url.href); headers.set("X-EPhone-Relay-Token", row.token);
     // Guard runs above this wrapper, so the final compacted body is forwarded.
