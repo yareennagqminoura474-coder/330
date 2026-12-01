@@ -107,6 +107,7 @@ function appHarness() {
     _0x5ea3c1: { activeChatId: data.chat.id, chats: data.chats, apiConfig: { proxyUrl: "https://example.invalid/v1", apiKey: "test-only", model: "test" }, globalSettings: { apiTemperature: 0.5 } },
     _0x24f906: { npcs: { toArray: async () => data.npcs }, chats: { put: async (chat) => saved.push(JSON.parse(JSON.stringify(chat))) } },
     _0x49ef5f: async (messages) => messages.map((message) => ({ ...message, content: message.content?.replace("SECRET", "") })),
+    _ephoneChatWritingPresetPrompt: async () => "\n群聊选择的写作预设\n",
     _0x5ea60f: () => "", _0x4a3960: data.formatTime,
     _0x297b4d: JSON.parse, getGeminiResponseText: (response) => response.choices[0].message.content,
     _ephoneBuildApiEndpoint: (base, path) => base + "/" + path,
@@ -141,6 +142,7 @@ function appHarness() {
   assert.equal(h.errors.length, 0);
   assert.equal(h.requests.length, 1);
   const body = h.requests[0].body;
+  assert.match(body.messages[0].content, /群聊选择的写作预设/);
   assert.match(body.messages[0].content, /本群“无”的剧情总结/);
   assert.match(body.messages[0].content, /杨帆的个人记忆/);
   assert.match(body.messages[0].content, /林珣，杨帆和林澈的师父/);

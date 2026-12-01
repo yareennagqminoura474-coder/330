@@ -27,6 +27,12 @@ const { chromium } = require("playwright-core"), { dailyReply } = require("./bro
     });
     await page.goto(origin, { waitUntil: "domcontentloaded" }); await page.waitForFunction(() => window.ephoneAppReady); await page.locator("#update-notice-dismiss-btn").click();
     await page.evaluate(async () => {
+      await window.db.presets.bulkPut([
+        { id: 81, name: "其他写作预设", content: "CONTEXT_UNUSED_PRESET" },
+        { id: 82, name: "聊天写作预设", content: "CONTEXT_CHOSEN_PRESET" },
+      ]);
+      const settings = await window.db.globalSettings.get("main") || { id: "main" };
+      await window.db.globalSettings.put({ ...settings, chatWritingPresetId: "82" });
       const config = await window.db.apiConfig.get("main") || { id: "main" }; await window.db.apiConfig.put({ ...config, proxyUrl: "https://context-main.invalid/v1", apiKey: "fake-main", model: "reply-model", secondaryProxyUrl: "https://context-aux.invalid/v1", secondaryApiKey: "fake-aux", secondaryModel: "aux-model" });
       const avatar = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="lightblue"/></svg>');
       const member = { id: "context-role", originalName: "林老师", groupNickname: "林老师", persona: "成年人，普通家庭，教师。", avatar };
@@ -44,6 +50,8 @@ const { chromium } = require("playwright-core"), { dailyReply } = require("./bro
     for (const id of ["context-watch", "context-group", "context-role"]) {
       await chat(id); const before = requests.length; await page.locator(id === "context-watch" ? "#spectator-propel-btn" : "#wait-reply-btn").click(); await page.waitForFunction(() => !window.isPersonaSpaceBusy()); assert.equal(requests.length, before + 1);
       const payload = requests.at(-1), stats = await page.evaluate((id) => window.db.spaceProfiles.get("context-usage:" + id), id);
+      assert.match(payload.messages[0].content, /CONTEXT_CHOSEN_PRESET/);
+      assert.doesNotMatch(JSON.stringify(payload), /CONTEXT_UNUSED_PRESET/);
       assert.equal(stats.inputTokens, 51234); assert.equal(stats.cachedInputTokens, 20000); assert.equal(stats.estimatedInputTokens, context.inspect(payload).estimatedInputTokens); assert.equal(stats.textChars, context.inspect(payload).textChars);
       assert.match(payload.messages[0].content, /必须完整保留的总结记忆/); assert.doesNotMatch(JSON.stringify(payload), /OFFSCREEN_PROFILE_30_|DO_NOT_SEND_RAW_EVIDENCE/); assert.match(payload.messages[0].content, /联系30/);
       if (id === "context-role") { assert.match(payload.messages[0].content, /OFFSCREEN_PROFILE_1_/); assert.match(payload.messages[0].content, /完整尾部/); }
@@ -69,9 +77,11 @@ const { chromium } = require("playwright-core"), { dailyReply } = require("./bro
     await page.evaluate(async () => { await window.db.apiConfig.update("main", { proxyUrl: "https://generativelanguage.googleapis.com/v1beta/models", apiKey: "fake-native-key", model: "native-model" }); });
     await page.reload({ waitUntil: "domcontentloaded" }); await page.waitForFunction(() => window.ephoneAppReady); await chat("context-role"); await page.locator("#wait-reply-btn").click(); await page.waitForFunction(() => !window.isPersonaSpaceBusy());
     const nativeStats = await page.evaluate(() => window.db.spaceProfiles.get("context-usage:context-role")); assert.equal(nativeStats.inputTokens, 34567); assert.equal(nativeStats.textChars, context.inspect(requests.at(-1)).textChars); assert.equal(nativeStats.model, "native-model");
+    assert.match(JSON.stringify(requests.at(-1)), /CONTEXT_CHOSEN_PRESET/);
+    assert.doesNotMatch(JSON.stringify(requests.at(-1)), /CONTEXT_UNUSED_PRESET/);
     await page.reload({ waitUntil: "domcontentloaded" }); await page.waitForFunction(() => window.ephoneAppReady); assert.equal((await page.evaluate(() => window.db.spaceProfiles.get("context-usage:context-role"))).inputTokens, 34567);
     const memories = await page.evaluate(async () => (await window.db.chats.get("context-role")).longTermMemory); assert.equal(memories.length, 1); assert.equal(memories[0].content, "必须完整保留的总结记忆");
-    await page.evaluate(async () => { const spaces = JSON.parse(localStorage.getItem("ephone-persona-spaces-v1")); localStorage.setItem("ephone-persona-spaces-v1", JSON.stringify([...spaces, { id: "context-other", name: "另一空间" }])); await window.EPhoneSpaces.switchSpace("context-other"); });
+    await page.evaluate(async () => { const spaces = JSON.parse(localStorage.getItem("ephone-persona-spaces-v1") || "[]"); localStorage.setItem("ephone-persona-spaces-v1", JSON.stringify([...spaces, { id: "context-other", name: "另一空间" }])); await window.EPhoneSpaces.switchSpace("context-other"); });
     assert.equal(await page.evaluate(() => window.db.spaceProfiles.get("context-usage:context-role")), undefined);
     assert.deepEqual(errors, []);
     console.log("PASS: actual watch/group/private/native reply payload and reported usage, unrelated profile/evidence exclusion, complete selected profiles/memories, settings UI, missing usage/recovery, auxiliary isolation, reload and space isolation");

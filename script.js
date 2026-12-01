@@ -18274,7 +18274,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
           ),
         }));
       _0x235416.push({ role: "user", content: "请按以上人设、人物关系及当前时间，从最后一条消息继续推进剧情；不要复述已有消息。" });
-      const _ephoneNySpectatorSystem = _0x404106 + (await window.EPhoneNY?.prompt(_0x326f3d) || "");
+      const _ephoneNySpectatorSystem = _0x404106 + await _ephoneChatWritingPresetPrompt(_0x326f3d) + (await window.EPhoneNY?.prompt(_0x326f3d) || "");
       _ephoneSpectatorController.signal.throwIfAborted();
       const twinTailScope = "QQ 观看模式";
       const _ephoneSpectatorComplete = await window.ephoneChatResponse.complete(async () => {
@@ -19836,27 +19836,6 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
             _0x5d75af = _0x5b16cb[_0x25f1e5(0x17c5)][_0x25f1e5(0x9f7)] || 0x64,
             _0xffa9d9 = _0x5b16cb["settings"]["offlineMaxLength"] || 0x12c,
             _0x30fdd3 = _0x5b16cb[_0x25f1e5(0x17c5)][_0x25f1e5(0xc7f)] || "我";
-          let _0x1f9cc0 = "";
-          if (_0x5b16cb[_0x25f1e5(0x17c5)]["offlinePresetId"]) {
-            const _0x17f485 = _0x5ea3c1["presets"][_0x25f1e5(0xf0d)](
-              (_0x3525b1) =>
-                _0x3525b1["id"] ===
-                _0x5b16cb[_0x25f1e5(0x17c5)][_0x25f1e5(0x325)],
-            );
-            if (
-              _0x17f485 &&
-              Array[_0x25f1e5(0x1aa8)](_0x17f485[_0x25f1e5(0xfd7)])
-            ) {
-              const _0x2206ca = _0x17f485[_0x25f1e5(0xfd7)]
-                ["filter"]((_0x37d50d) => _0x37d50d[_0x25f1e5(0x160d)] !== ![])
-                [_0x25f1e5(0xbc5)](
-                  (_0x192367) => "-\x20" + _0x192367[_0x25f1e5(0xfd7)],
-                )
-                [_0x25f1e5(0x1895)]("\x0a");
-              _0x2206ca &&
-                (_0x1f9cc0 = _0x25f1e5(0x526) + _0x2206ca + _0x25f1e5(0x11ac));
-            }
-          }
           let _0x3835c4;
           (_0x37aeeb
             ? (_0x3835c4 = _0x25f1e5(0x795))
@@ -19865,7 +19844,6 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
               _0x25f1e5(0x2ec) +
               _0x5b16cb[_0x25f1e5(0x1282)] +
               _0x25f1e5(0x17fd) +
-              _0x1f9cc0 +
               _0x25f1e5(0x133e) +
               _0x5b16cb[_0x25f1e5(0x17c5)][_0x25f1e5(0xc6c)] +
               _0x25f1e5(0x1b2c) +
@@ -20970,7 +20948,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
             "【继续当前对话】请根据以上完整聊天记录，自然接续互动并推动后续。最后一条 assistant 是已经发送的角色消息，不是尚未完成的生成前缀；不要续写或复述它本身。",
         });
       }
-      const _ephoneNyReplySystem = _0x539674 + (await window.EPhoneNY?.prompt(_0x5b16cb) || "");
+      const _ephoneNyReplySystem = _0x539674 + await _ephoneChatWritingPresetPrompt(_0x5b16cb) + (await window.EPhoneNY?.prompt(_0x5b16cb) || "");
       const twinTailScope = "QQ 回复";
       const _ephoneCompleteReply = await window.ephoneChatResponse.complete(async () => {
         const streamReply = window.EPhoneTwinTail.chatStream;
@@ -44711,6 +44689,59 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       _0x20dfea["addEventListener"](_0x2b273b(0xbe4), _0x1e2daf));
   }
   let _0x18dc83 = null;
+  async function _ephoneChatWritingPresetPrompt(chat) {
+    const settings = chat.settings || {};
+    const offline = !chat.isGroup && !chat.isSpectatorGroup && settings.isOfflineMode;
+    if (offline && settings.offlineWritingPresetDisabled) return "";
+    const id = offline && settings.offlinePresetId != null && settings.offlinePresetId !== ""
+      ? settings.offlinePresetId
+      : (await _0x24f906.globalSettings.get("main"))?.chatWritingPresetId;
+    const library = window.EPhoneWritingPresets;
+    const preset = await library.load(_0x24f906.presets, id);
+    const entries = library.entries(preset);
+    if (!entries.length) return "";
+    return "\n\n【聊天写作预设】\n" + entries.map(entry => entry.content).join("\n\n") + "\n聊天回复沿用当前模式要求的消息格式。\n";
+  }
+  function _ephoneAddWritingPresetOptions(select, presets) {
+    for (const preset of presets) {
+      if (preset?.id == null) continue;
+      const count = window.EPhoneWritingPresets.entries(preset).length;
+      select.add(new Option((preset.name || "未命名预设") + "（已启用 " + count + " 条）", "preset:" + preset.id));
+    }
+  }
+  async function _ephoneRenderWritingPresetDefaults(presets) {
+    const table = _0x24f906.globalSettings;
+    const saved = await table.get("main");
+    for (const [elementId, key] of [
+      ["chat-writing-preset", "chatWritingPresetId"],
+      ["novel-writing-preset", "novelWritingPresetId"],
+    ]) {
+      const select = document.getElementById(elementId);
+      const current = window.EPhoneWritingPresets.resolve(presets, saved?.[key]);
+      select.replaceChildren(new Option("不使用预设", ""));
+      _ephoneAddWritingPresetOptions(select, presets);
+      let lastValue = current ? "preset:" + current.id : "";
+      select.value = lastValue;
+      select.onchange = async () => {
+        const choice = select.value;
+        const value = choice ? choice.slice("preset:".length) : null;
+        select.disabled = true;
+        try {
+          await table.db.transaction("rw", table, async () => {
+            const main = await table.get("main") || { id: "main" };
+            await table.put({ ...main, [key]: value });
+          });
+          _0x5ea3c1.globalSettings[key] = value;
+          lastValue = choice;
+        } catch (error) {
+          select.value = lastValue;
+          await _0x1e5953("保存预设失败", error.message);
+        } finally {
+          select.disabled = false;
+        }
+      };
+    }
+  }
   async function _0x3bbb30() {
     const _0x172e42 = _0x3ce505;
     (await _0x3f04ef(), _0x275208(_0x172e42(0x1ae0)));
@@ -44727,6 +44758,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
         [_0x4548d5(0x16dd)](),
     ]);
     _0x5ea3c1[_0x4548d5(0x61b)] = _0x3feb5f;
+    await _ephoneRenderWritingPresetDefaults(_0x3feb5f);
     if (_0x3feb5f["length"] === 0x0) {
       _0x5a1f69[_0x4548d5(0x1bf6)] = _0x4548d5(0x1b59);
       return;
@@ -45138,21 +45170,21 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
         "已成功从文件导入预设《" + _0x5b3084 + "》。",
       ));
   }
-  async function _0x3bb78c(_0x151f62) {
-    const _0x49a541 = _0x3ce505,
-      _0x440a69 = document[_0x49a541(0x1023)](_0x49a541(0xa30));
-    if (!_0x440a69) return;
-    const _0x53db69 = _0x5ea3c1["presets"] || [];
-    ((_0x440a69[_0x49a541(0x1bf6)] = _0x49a541(0x118b)),
-      _0x53db69[_0x49a541(0x9bb)]((_0xd9b838) => {
-        const _0x5259bb = _0x49a541,
-          _0x1dfe21 = document[_0x5259bb(0x139f)](_0x5259bb(0x105));
-        ((_0x1dfe21[_0x5259bb(0x16b0)] = _0xd9b838["id"]),
-          (_0x1dfe21[_0x5259bb(0x71a)] = _0xd9b838[_0x5259bb(0xeda)]),
-          _0x440a69[_0x5259bb(0x3fe)](_0x1dfe21));
-      }),
-      _0x151f62[_0x49a541(0x17c5)][_0x49a541(0x325)] &&
-        (_0x440a69["value"] = _0x151f62[_0x49a541(0x17c5)][_0x49a541(0x325)]));
+  function _ephoneOfflineWritingPresetFields() {
+    const value = document.getElementById("offline-preset-select").value;
+    return { offlineWritingPresetDisabled: value === "none", offlinePresetId: value.startsWith("preset:") ? value.slice("preset:".length) : null };
+  }
+  async function _0x3bb78c(chat) {
+    const select = document.getElementById("offline-preset-select");
+    const presets = await _0x24f906.presets.toArray();
+    select.replaceChildren(new Option("跟随小手机聊天预设", ""), new Option("不使用预设", "none"));
+    _ephoneAddWritingPresetOptions(select, presets);
+    const id = chat.settings.offlinePresetId;
+    if (chat.settings.offlineWritingPresetDisabled || (id != null && id !== "" && !window.EPhoneWritingPresets.resolve(presets, id))) {
+      select.value = "none";
+    } else if (id != null && id !== "") {
+      select.value = "preset:" + id;
+    }
   }
   function _0x34567a() {
     const _0x24ad69 = _0x3ce505,
@@ -50347,11 +50379,9 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
         chunks.push(...window.ephoneGroupContext.uniqueMemories(source.longTermMemory).map((memory) => memory.content));
         chunks.push(...window.ephoneGroupContext.recentHistory(source, draft.settings.linkedMemoryCount).map((message) => window.ephoneGroupContext.describeMessage(source, message, format)));
       }
-      if (checked("offline-mode-toggle")) {
-        const preset = (_0x5ea3c1.presets || []).find((p) => String(p.id) === value("offline-preset-select"));
-        chunks.push(...(preset?.content || []).filter((entry) => entry.enabled !== false).map((entry) => entry.content));
-      }
     }
+    Object.assign(draft.settings, _ephoneOfflineWritingPresetFields(), { isOfflineMode: checked("offline-mode-toggle") });
+    chunks.push(await _ephoneChatWritingPresetPrompt(draft));
     chunks.push(draft.settings.myPersona, _0x4898fd(chat));
     chunks.push(...window.ephoneGroupContext.recentHistory(chat, draft.settings.maxMemory).map((message) => window.ephoneGroupContext.describeMessage(chat, message, format)));
     // Form-only preview. Never run daily generation, disclosure capture or
@@ -55457,7 +55487,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       ](_0x3fbba3(0x2fb)));
   }
   async function _0x4b44e8(_0x352e0a = {}, _0x1219a8 = null) {
-    await _ephoneRenderNovelPresets();
+    await _ephoneRenderNovelPresets(window.EPhoneWritingPresets.bookSelection(_0x352e0a));
     await _ephoneRefreshNovelMemory();
     document.getElementById("gr-generation-api").value = _0x352e0a.generationApi === "secondary" ? "secondary" : "primary";
     document.getElementById("gr-stream-output").checked = _0x352e0a.streamOutput !== false;
@@ -55608,6 +55638,9 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       generationApi: document.getElementById("gr-generation-api").value === "secondary" ? "secondary" : "primary",
       streamOutput: document.getElementById("gr-stream-output").checked,
     };
+    const writingChoice = document.getElementById("gr-writing-preset").value;
+    if (writingChoice === "none") _0x50ebfc.writingPresetId = null;
+    if (writingChoice.startsWith("preset:")) _0x50ebfc.writingPresetId = writingChoice.slice("preset:".length);
     if (_0x5576d5["activeStoryId"])
       await _0x24f906["grStories"]["update"](_0x5576d5[_0x21b2af(0xf42)], {
         title: _0x300a7c,
@@ -55888,26 +55921,43 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     }
     _ephoneRenderChapterList(updated);
   }
-  function _ephoneNovelPresetEntries(preset) {
-    if (Array.isArray(preset.content)) return preset.content;
-    return typeof preset.content === "string" ? [{ content: preset.content }] : [];
-  }
-  async function _ephoneRenderNovelPresets() {
+  async function _ephoneRenderNovelPresets(selectedId) {
+    const select = document.getElementById("gr-writing-preset");
     const list = document.getElementById("gr-preset-list");
-    list.replaceChildren();
-    const presets = await _0x24f906.presets.toArray();
+    const [presets, globalSettings] = await Promise.all([
+      _0x24f906.presets.toArray(), _0x24f906.globalSettings.get("main"),
+    ]);
+    const writing = window.EPhoneWritingPresets;
+    const defaultPreset = writing.resolve(presets, globalSettings?.novelWritingPresetId);
+    const defaultName = defaultPreset ? defaultPreset.name || "未命名预设" : "不使用预设";
+    select.replaceChildren(new Option("跟随绿江默认预设（" + defaultName + "）", "default"), new Option("不使用预设", "none"));
     for (const preset of presets) {
-      const entries = _ephoneNovelPresetEntries(preset).filter(entry => entry.enabled !== false && entry.content);
-      if (!entries.length) continue;
+      select.add(new Option(preset.name || "未命名预设", "preset:" + preset.id));
+    }
+    if (selectedId !== undefined) {
+      const selected = writing.resolve(presets, selectedId);
+      select.value = selected ? "preset:" + selected.id : "none";
+    }
+    function updatePreview() {
+      list.replaceChildren();
+      const preset = select.value === "default" ? defaultPreset
+        : select.value === "none" ? null : writing.resolve(presets, select.value.slice("preset:".length));
+      if (!preset) return;
+      const entries = writing.entries(preset);
+      if (!entries.length) {
+        list.textContent = "这个预设暂无已启用的条目。";
+        return;
+      }
       const details = document.createElement("details"), summary = document.createElement("summary"), preview = document.createElement("div");
-      details.style.cssText = "padding:8px 0;border-bottom:1px solid #eee;";
-      summary.textContent = (preset.name || "未命名预设") + "（已启用 " + entries.length + " 条）";
+      details.style.padding = "8px 0";
+      summary.textContent = "查看已启用的 " + entries.length + " 条内容";
       preview.style.cssText = "white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.6;";
       preview.textContent = entries.map(entry => entry.content).join("\n\n");
       details.append(summary, preview);
       list.append(details);
     }
-    if (!list.childElementCount) list.textContent = "目前没有已启用的预设条目。";
+    select.onchange = updatePreview;
+    updatePreview();
   }
   async function _ephoneRefreshNovelMemory() {
     const id = _0x5576d5.activeStoryId, status = document.getElementById("gr-memory-status"), button = document.getElementById("gr-memory-build");
@@ -56015,17 +56065,19 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       if (!book) throw new Error("所选世界书已不存在，请在作品设定重新选择。");
       context.text += "\n\n# 所选世界书：" + book.name + "\n" + (book.content || []).filter((row) => row.enabled !== false).map((row) => references.add(row.content || "")).join("\n\n");
     }
-    const presets = await _0x24f906.presets.toArray();
-    let hasPresetContent = false;
-    for (const preset of presets) {
-      const content = _ephoneNovelPresetEntries(preset).filter(entry => entry.enabled !== false)
+    if (settings.writingPresetId !== null) {
+      const writing = window.EPhoneWritingPresets;
+      const selection = writing.bookSelection(settings);
+      const selectedId = selection === undefined
+        ? (await _0x24f906.globalSettings.get("main"))?.novelWritingPresetId : selection;
+      const preset = await writing.load(_0x24f906.presets, selectedId);
+      const content = writing.entries(preset)
         .map(entry => references.add(entry.content || "")).filter(Boolean).join("\n\n");
       if (content) {
-        hasPresetContent = true;
         context.text += "\n\n# 已启用的写作预设：" + (preset.name || "未命名预设") + "\n" + content;
+        context.text += "\n将已启用预设的写作要求应用于小说正文。输出仍采用本次要求的小说标签结构；聊天气泡、消息数组等聊天界面格式不用于小说。";
       }
     }
-    if (hasPresetContent) context.text += "\n将已启用预设的写作要求应用于小说正文。输出仍采用本次要求的小说标签结构；聊天气泡、消息数组等聊天界面格式不用于小说。";
     return context;
   }
   async function _0x10ebb8(rewrite = false, rewriteDirection, completeChapter = false) {
@@ -60367,10 +60419,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
                     _0x316ada(0x16b0)
                   ],
                 ) || 0x12c),
-              (_0x2e187c[_0x316ada(0x17c5)][_0x316ada(0x325)] =
-                document[_0x316ada(0x1023)](_0x316ada(0xa30))[
-                  _0x316ada(0x16b0)
-                ] || null));
+              Object.assign(_0x2e187c.settings, _ephoneOfflineWritingPresetFields()));
             const _0x1b6272 = document[_0x316ada(0x1023)](_0x316ada(0x6c9))[
               _0x316ada(0x16b0)
             ]["trim"]();

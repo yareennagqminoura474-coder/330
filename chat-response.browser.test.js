@@ -11,7 +11,7 @@ const { chromium } = require("playwright-core");
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: true });
-  const calls = [], errors = []; let fixtures = [], holdRequest = false, heldRoute;
+  const calls = [], errors = []; let fixtures = [], holdRequest = false, heldRoute, providerRequests = 0;
   const header = { type: "narration", content: "2026年3月5日，07点20分，星期四，地点：客厅" };
   const vertexBase = "https://us-central1-aiplatform.googleapis.com/v1/projects/mock-project/locations/us-central1/endpoints/openapi";
   const vertexCalls = [];
@@ -25,6 +25,7 @@ const { chromium } = require("playwright-core");
       const url = route.request().url(); if (url.startsWith(origin)) return route.continue();
       if (url.includes("unpkg.com/dexie")) return route.fulfill({ contentType: "application/javascript", body: fs.readFileSync(path.join(path.dirname(require.resolve("dexie")), "dexie.min.js"), "utf8") });
       if (url.startsWith("https://reply-test.invalid/") || url.startsWith("https://generativelanguage.googleapis.com/") || url.startsWith(vertexBase)) {
+        providerRequests++;
         if (url.startsWith(vertexBase)) vertexCalls.push({ url, auth: route.request().headers().authorization });
         const body = route.request().postDataJSON(), daily = require("./browser-test-fixtures.js").dailyReply(body.messages?.[0]?.content || "");
         if (daily) return route.fulfill({ contentType: "application/json", body: JSON.stringify(daily) });
@@ -46,13 +47,40 @@ const { chromium } = require("playwright-core");
       await window.db.apiConfig.put({ ...config, proxyUrl: "https://reply-test.invalid/v1", apiKey: "test-placeholder", model: "test-model", secondaryProxyUrl: "https://reply-test.invalid/v1", secondaryApiKey: "test-aux-placeholder", secondaryModel: "auxiliary-test-model" });
       const avatar = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="lightblue"/></svg>');
       const member = { id: "reply-person", originalName: "林", groupNickname: "林", persona: "爱好书法。", avatar };
+      await window.db.presets.clear();
+      await window.db.presets.bulkPut([
+        { id: 1, name: "简练", content: [{ content: "STYLE_FIRST_ONLY" }] },
+        { id: "preset-2", name: "对白", content: [{ content: "STYLE_SECOND_ONLY" }, { content: "STYLE_DISABLED", enabled: false }] },
+      ]);
       await window.db.chats.put({ id: member.id, name: "林", originalName: "林", isGroup: false, avatar, settings: { aiPersona: member.persona, aiAvatar: avatar, maxMemory: 20 }, history: [{ role: "user", content: "继续", timestamp: 100 }] });
+      await window.db.chats.put({ ...await window.db.chats.get(member.id), id: "reply-offline", settings: { aiPersona: member.persona, isOfflineMode: true, offlinePresetId: 1, maxMemory: 20 } });
       for (const [id, watch] of [["reply-watch", true], ["reply-standard", false]]) {
         await window.db.chats.put({ id, name: id, isGroup: true, isSpectatorGroup: watch, avatar, members: [member],
           settings: { maxMemory: 20, myNickname: "我", linkedMemoryChatIds: [], linkedWorldBookIds: [] }, history: [{ role: "user", content: "继续", timestamp: 100 }] });
       }
     });
     await page.reload({ waitUntil: "domcontentloaded" }); await page.waitForFunction(() => window.ephoneAppReady);
+    async function chooseWritingPreset(selectId, value) {
+      await page.evaluate(() => window.openPresetScreen());
+      await page.locator("#" + selectId).selectOption(value);
+      await page.waitForFunction((id) => !document.getElementById(id).disabled, selectId);
+    }
+    const chatSelector = "chat-writing-preset", novelSelector = "novel-writing-preset";
+    const beforeSelecting = providerRequests;
+    await page.evaluate(() => window.openPresetScreen());
+    assert.equal(await page.locator("#" + chatSelector).inputValue(), "preset:1");
+    assert.equal(await page.locator("#" + novelSelector).inputValue(), "preset:1");
+    await chooseWritingPreset(novelSelector, "");
+    assert.equal(await page.locator("#" + chatSelector).inputValue(), "preset:1");
+    await chooseWritingPreset(chatSelector, "preset:preset-2");
+    assert.equal(await page.locator("#" + novelSelector).inputValue(), "");
+    await page.reload({ waitUntil: "domcontentloaded" }); await page.waitForFunction(() => window.ephoneAppReady);
+    await page.evaluate(() => window.openPresetScreen());
+    assert.equal(await page.locator("#" + chatSelector).inputValue(), "preset:preset-2");
+    assert.equal(await page.locator("#" + novelSelector).inputValue(), "");
+    await chooseWritingPreset(novelSelector, "preset:1");
+    assert.equal(await page.locator("#" + chatSelector).inputValue(), "preset:preset-2");
+    assert.equal(providerRequests, beforeSelecting, "persisting separate writing presets is local");
     async function openChat(id) {
       await page.evaluate(() => window.showScreen("chat-list-screen"));
       await page.locator(`.chat-list-item[data-chat-id="${id}"]`).click();
@@ -70,6 +98,10 @@ const { chromium } = require("playwright-core");
       assert.equal(fixtures.length, 0); return calls.slice(before);
     }
     const morning = new Date(2026, 2, 5, 7, 20).getTime();
+    const offlineRequests = await generate("reply-offline", [openai(json([reply("线下文风。")]))]);
+    const offlineBody = JSON.stringify(offlineRequests[0]);
+    assert.equal(offlineBody.split("STYLE_FIRST_ONLY").length - 1, 1);
+    assert.ok(!offlineBody.includes("STYLE_SECOND_ONLY"));
     await openChat("reply-watch"); await page.evaluate((time) => window.ephoneTimeMachine.jumpTo(time, "frozen"), morning);
     const multipart = json([header, reply("多段回复的正文没有丢失。")]);
     await generate("reply-watch", [{ candidates: [{ content: { parts: [{ thought: true, text: "不展示的思考" }, { text: multipart.slice(0, 40) }, { text: multipart.slice(40) }] }, finishReason: "STOP" }] }]);
@@ -83,6 +115,9 @@ const { chromium } = require("playwright-core");
       const requests = await generate(id, [openai(partial, "length")]);
       assert.equal(requests.length, 1, id);
       assert.equal(requests[0].max_tokens, undefined); assert.equal(requests[0].max_completion_tokens, undefined);
+      const outgoing = JSON.stringify(requests[0]);
+      assert.equal(outgoing.split("STYLE_SECOND_ONLY").length - 1, 1, id);
+      assert.ok(!outgoing.includes("STYLE_FIRST_ONLY") && !outgoing.includes("STYLE_DISABLED"), id);
       const added = await page.evaluate(async ({ id, countBefore }) => (await window.db.chats.get(id)).history.slice(countBefore), { id, countBefore });
       assert.equal(added.filter((item) => item.content === long).length, 1, id + ": keep all thousands of received characters");
       assert.equal(added.filter((item) => item.content === tail).length, 1, id + ": keep the unclosed final text string");
@@ -149,6 +184,10 @@ const { chromium } = require("playwright-core");
     await heldRoute.fulfill({ contentType: "application/json", body: JSON.stringify(openai(json([reply("停止后不应出现。")])) ) }).catch(() => {});
     assert.deepEqual(await page.evaluate(async () => (await window.db.chats.get("reply-watch")).history), historyBeforeFailure);
     holdRequest = false;
+    const beforeDisabling = providerRequests;
+    await chooseWritingPreset(chatSelector, "");
+    assert.equal(await page.locator("#" + novelSelector).inputValue(), "preset:1");
+    assert.equal(providerRequests, beforeDisabling);
     // Native Gemini preserves already-received text even on MAX_TOKENS.
     await page.evaluate(async () => {
       const config = await window.db.apiConfig.get("main");
@@ -160,6 +199,7 @@ const { chromium } = require("playwright-core");
       const content = "原生接口触及服务商长度上限，仍保留已收到的正文。";
       const requests = await generate(id, [gemini(json([header, reply(content)]).slice(0, -1), "MAX_TOKENS")]);
       assert.equal(requests.length, 1); assert.ok(requests[0].contents);
+      assert.ok(!JSON.stringify(requests[0]).includes("STYLE_"), id + ": explicit opt-out survives reload");
       assert.equal(requests[0].generationConfig?.maxOutputTokens, undefined);
       assert.ok(await page.evaluate(async ({ id, content }) => (await window.db.chats.get(id)).history.some((item) => item.content === content), { id, content }));
       const manualRequests = await generate(id, [gemini(json([header, reply("原生接口手动请求的正文。")]))]);

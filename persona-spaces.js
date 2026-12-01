@@ -419,7 +419,7 @@
       "contextLimit", "outputLength", "linkedMemoryCount", "autoMemoryInterval", "enableAutoMemory",
       "enableNarratorMode", "enableTimePerception", "enableTodoList", "enableTts", "ttsLanguage",
       "minimaxVoiceId", "enableSynthMusic", "injectLatestThought", "isOfflineMode", "offlineMinLength",
-      "offlineMaxLength", "offlinePresetId", "naiPresetId", "userPersonaId", "showHiddenMessages",
+      "offlineMaxLength", "offlinePresetId", "offlineWritingPresetDisabled", "naiPresetId", "userPersonaId", "showHiddenMessages",
       "macroWorldView", "timeZone", "stickerCategoryId", "linkedWorldBookId", "actionCooldownMinutes"];
     for (const key of scalarKeys) if (["string", "number", "boolean"].includes(typeof settings[key])) result[key] = settings[key];
     for (const key of ["linkedWorldBookIds", "bookIds", "stickerCategoryIds", "alternateGreetings"]) {
