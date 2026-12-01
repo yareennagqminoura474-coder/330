@@ -177,20 +177,26 @@
       "人物各有眼前的目标、注意力和生活事务，不总围着主角回应，也不要求所有角色每章轮流出场。熟人对话有共享语境和各自说话节奏，可以留白、含蓄、误解、转移话题或不立即回答；由具体处境决定，避免人人轮流完整解释自己的心理。不同人物依据各自已知信息行动，不能为了推进情节突然全知。\n" +
       "让可观察的细节、实际行动和对话承担表达，减少旁白紧跟着替角色解释、给关系下结论或反复总结同一个感受。详略随场景变化，日常片段也可以安静、琐碎、有未说出口的话；不把每次停顿、靠近或对视都重复写成同一种情绪高潮。以上是写作取向，不在正文输出分析、检查清单或自我评价。" };
   }
-  function recap(chapters) {
+  function chapterInputs(chapters, modes) {
     const written = list(chapters);
     const seen = new Set();
     return written.map((chapter, index) => {
       const recent = index === written.length - 1;
       const title = text(chapter.title).replace(/^第[一二三四五六七八九十百千零〇\d]+章\s*[：:、.\-]?\s*/u, "") || "未命名情节";
       const summary = !chapter.summaryStale && text(chapter.summary).trim() ? chapter.summary : "";
-      const source = summary || (!recent ? text(chapter.content) : "");
+      const useSummary = Boolean(summary) && (modes?.get(index) ?? !recent);
+      const previousText = recent && !useSummary ? text(chapter.content) : "";
+      const source = recent || useSummary ? summary : text(chapter.content);
       let content = source || (recent ? "摘要缺失或待更新，完整正文见下文。" : "（暂无记录）");
-      if (recent && summary && summary === chapter.content) content = "完整正文见下文，不重复发送。";
+      if (previousText && summary && summary === previousText) content = "完整正文见下文，不重复发送。";
       else if (source && seen.has(source.trim())) content = "本条记录与前面完全相同，没有新增可确认的事实。";
       if (source) seen.add(source.trim());
-      return (recent ? "紧接本次续写之前的情节" : "较早的已发生情节") + "「" + title + "」：\n" + content;
-    }).join("\n\n");
+      const recapText = (recent ? "紧接本次续写之前的情节" : "较早的已发生情节") + "「" + title + "」：\n" + content;
+      return { index, title, hasSummary: Boolean(summary), useSummary, recapText, previousText, characters: recapText.length + previousText.length };
+    });
+  }
+  function recap(chapters) {
+    return chapterInputs(chapters).map(row => row.recapText).join("\n\n");
   }
   function progression({ hasPrevious, completing }) {
     const firstStep = completing
@@ -203,10 +209,11 @@
       "\n把本章起点和结尾对照，至少留下一个具体变化：有人实际完成了一件事、做了有后果的选择、得知了新信息，或关系因此改变。兑现前文留下的后果可以很平静。重复同一套起因、争执、安抚和收场，即使换地点、台词或人物也不算新进展。用户指定回访旧事时，按指定方向写，呈现新的视角、信息或后果。";
   }
   const notebookKinds = Object.freeze({
-    character: "人物近况", done: "已写过", open: "未完线索", hold: "暂缓", next: "下次想看"
+    character: "人物近况", done: "已写过", open: "未完线索", hold: "暂缓", next: "下次想看", avoid: "近期少写的桥段"
   });
-  function notebookContext(notes, people = []) {
-    const recent = list(notes).filter(note => typeof note?.id === "string" && Object.hasOwn(notebookKinds, note.kind) && text(note.text).trim()).reverse();
+  function notebookContext(notes, people = [], targetIndex) {
+    const valid = list(notes).filter(note => typeof note?.id === "string" && Object.hasOwn(notebookKinds, note.kind) && text(note.text).trim()).reverse();
+    const recent = valid.filter(note => note.kind !== "avoid");
     const names = new Map(people.map(person => [person.key, person.name]));
     const priority = recent.filter(note => Array.isArray(note.knownBy) || note.kind === "hold" || note.kind === "next");
     const entries = [], included = new Set();
@@ -225,10 +232,15 @@
       included.add(note.id);
       available -= line.length + 1;
     }
+    const avoid = valid.filter(note => note.kind === "avoid" && Number.isInteger(note.startIndex) &&
+      note.startIndex >= 0 && targetIndex >= note.startIndex && targetIndex < note.startIndex + 3);
+    for (const note of avoid) included.add(note.id);
+    const avoidText = avoid.length ? "# 本章少写的桥段\n以下是作者标记的重复情节。保留人物性格，换一种行动、冲突或结果推进故事；如果本次剧情方向明确指定重访其中一件事，以作者本次指示为准。\n" +
+      avoid.map(note => "- " + note.text.trim().replace(/\s+/gu, " ")).join("\n") : "";
     return {
       included,
-      text: entries.length ? "# 作者的剧情手账\n人物近况供衔接。已写过的桥段按已发生处理。暂缓的线索先留着，未完线索择机推进；下次想看是后续偏好，若与本次明确指定的方向冲突，以本次方向为准。\n" + (hasRestrictions ? "限定知情范围的事实只允许已列角色在自然语境中提及。其他角色在剧情中获得信息前不可凭空知情；获得信息后可依剧情反应。\n" : "") + entries.join("\n") : ""
+      text: [entries.length ? "# 作者的剧情手账\n人物近况供衔接。已写过的桥段按已发生处理。暂缓的线索先留着，未完线索择机推进；下次想看是后续偏好，若与本次明确指定的方向冲突，以本次方向为准。\n" + (hasRestrictions ? "限定知情范围的事实只允许已列角色在自然语境中提及。其他角色在剧情中获得信息前不可凭空知情；获得信息后可依剧情反应。\n" : "") + entries.join("\n") : "", avoidText].filter(Boolean).join("\n\n")
     };
   }
-  return Object.freeze({ build, continuity, recap, progression, notebookKinds, notebookContext });
+  return Object.freeze({ build, continuity, recap, chapterInputs, progression, notebookKinds, notebookContext });
 });

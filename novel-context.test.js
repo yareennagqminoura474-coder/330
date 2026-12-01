@@ -165,4 +165,11 @@ assert.match(notebookOutput.text, /暂缓：暂缓书店转让线索/);
 assert.match(notebookOutput.text, /下次想看：林澈向邻居归还旧书/);
 assert.ok(notebookOutput.included.size < notebook.length && notebookOutput.included.has("h") && notebookOutput.included.has("n"));
 assert.equal(JSON.stringify(notebook), originalNotes);
+const avoidNote = { id: "avoid-one", kind: "avoid", text: "每次都以家庭聚餐和解", startIndex: 6 };
+for (const target of [5, 6, 7, 8, 9, 7]) {
+  const result = core.notebookContext([...notebook, avoidNote], [], target);
+  const applies = target >= 6 && target < 9;
+  assert.equal(result.text.includes(avoidNote.text), applies);
+  assert.equal(result.included.has(avoidNote.id), applies);
+}
 console.log("PASS: canonical personas, relations, selected full memory/history, immutable archives, shared-persona deduplication and chapter/alias continuity lookup with deletion and rewrite boundaries");

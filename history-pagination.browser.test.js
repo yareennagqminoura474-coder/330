@@ -129,6 +129,59 @@ const { chromium } = require("playwright-core");
       await Promise.all([loading, test.render("history-normal")]);
     });
     await continuous();
+    // Leave a group partway through an older page, then reopen it after new messages arrive.
+    const refresh = async () => {
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.waitForFunction(() => window.ephoneAppReady);
+    };
+    await refresh();
+    await open("history-normal"); await load();
+    const marked = await page.evaluate(() => {
+      const scroller = document.getElementById("chat-messages");
+      const row = scroller.querySelectorAll(":scope > .message-wrapper")[8];
+      scroller.scrollTop += row.getBoundingClientRect().top - scroller.getBoundingClientRect().top + 3;
+      return (row.querySelector("[data-timestamp]") || row).dataset.timestamp;
+    });
+    await page.evaluate(() => window.showScreen("chat-list-screen"));
+    const savedReading = () => page.evaluate(() => window.EPhoneGroupReading.read(window.db.chats.db.name, "history-normal"));
+    assert.equal((await savedReading())?.anchor?.timestamp, marked, "anchor captured before navigation");
+    await page.evaluate(async () => {
+      const chat = await window.db.chats.get("history-normal");
+      for (let i = 0; i < 35; i++) chat.history.push({ role: "assistant", type: "text", senderName: "林", content: "群聊离开后新增" + i, timestamp: 900000 + i });
+      await window.db.chats.put(chat);
+    });
+    await refresh();
+    await page.evaluate(() => window.showScreen("chat-list-screen"));
+    await page.locator('.nav-item[data-view="messages-view"]').click();
+    await page.locator('.chat-list-item[data-chat-id="history-normal"]').click();
+    await page.waitForSelector("#group-first-unread-btn:visible");
+    await page.waitForSelector('#chat-messages [data-timestamp="' + marked + '"]');
+    await page.waitForFunction(stamp => {
+      const scroller = document.getElementById("chat-messages");
+      const row = scroller.querySelector('[data-timestamp="' + stamp + '"]')?.closest(".message-wrapper");
+      return row && Math.abs(row.getBoundingClientRect().top - scroller.getBoundingClientRect().top + 3) < 5;
+    }, marked, { timeout: 3500 }).catch(async e => {
+      const state = await page.evaluate(stamp => {
+        const el = document.getElementById("chat-messages");
+        const row = el.querySelector('[data-timestamp="' + stamp + '"]').closest(".message-wrapper");
+        return {offset:row.getBoundingClientRect().top-el.getBoundingClientRect().top, top:el.scrollTop,
+          record:window.EPhoneGroupReading.read(window.db.chats.db.name, "history-normal")};
+      }, marked);
+      throw new Error(e.message + JSON.stringify({marked,state}));
+    });
+    const distance = stamp => page.evaluate(stamp => {
+      const scroller = document.getElementById("chat-messages");
+      const row = scroller.querySelector('[data-timestamp="' + stamp + '"]')?.closest(".message-wrapper");
+      return row ? row.getBoundingClientRect().top - scroller.getBoundingClientRect().top : null;
+    }, stamp);
+    const restored = await distance(marked);
+    assert.ok(restored !== null && Math.abs(restored + 3) < 5, "restores previous row and offset: " + restored);
+    await page.locator("#group-first-unread-btn").click();
+    await page.waitForFunction(() => {
+      const scroller = document.getElementById("chat-messages");
+      const row = scroller.querySelector('[data-timestamp="900000"]')?.closest(".message-wrapper");
+      return row && Math.abs(row.getBoundingClientRect().top - scroller.getBoundingClientRect().top) < 5;
+    });
     assert.deepEqual(errors, []);
     console.log("PASS: mobile watch/normal/private history stays contiguous after long replies, repeated/duplicate loads, hidden rows, edited IDs and chat switches; reading anchor and scrolling preserved");
   } finally { await browser.close(); await new Promise((r) => server.close(r)); }

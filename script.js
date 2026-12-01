@@ -10232,6 +10232,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
   }
   function _0x275208(_0x4395b4) {
     const _0x1e44d5 = _0x3ce505;
+    if (_0x4395b4 !== "chat-interface-screen") _ephoneLeaveGroupReading();
     _0x4395b4 === _0x1e44d5(0x170) &&
       (window[_0x1e44d5(0x166a)](), _0x5ef2d4(_0x1e44d5(0xe5d)));
     if (_0x4395b4 === _0x1e44d5(0x9ae)) window[_0x1e44d5(0x12f6)]();
@@ -10246,6 +10247,8 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     const _0x269071 = document["getElementById"](_0x4395b4);
     if (_0x269071)
       _0x269071[_0x1e44d5(0xd57)][_0x1e44d5(0x17db)](_0x1e44d5(0xc26));
+    if (_0x4395b4 === "chat-interface-screen" && _ephoneHistoryView?.readingAway && _ephoneHistoryView.ready)
+      void _ephoneResumeGroupReading(_ephoneHistoryView);
     if (_0x4395b4 === _0x1e44d5(0xbf1))
       window[_0x1e44d5(0x3ef)](_0x5ea3c1["activeChatId"]);
     _0x4395b4 === _0x1e44d5(0x214) &&
@@ -15192,6 +15195,61 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
   }
   let _ephoneHistoryView = null;
   let _ephoneMessageKindBusy = false;
+  function _ephoneSaveGroupReading(view) {
+    if (!view?.readingSpace || !view.ready || view.readingAway || view.navigating || view !== _ephoneHistoryView) return;
+    const scroller = document.getElementById("chat-messages");
+    if (!scroller?.clientHeight || !document.getElementById("chat-interface-screen").classList.contains("active")) return;
+    const record = window.EPhoneGroupReading.capture(scroller, view.chat.history, view.unreadBoundary);
+    if (record) window.EPhoneGroupReading.write(view.readingSpace, view.chat.id, record);
+  }
+  function _ephoneLeaveGroupReading() {
+    const view = _ephoneHistoryView;
+    if (!view?.readingSpace || view.readingAway) return;
+    _ephoneSaveGroupReading(view);
+    view.readingAway = true;
+    clearTimeout(view.saveReadingTimer);
+    view.releaseAnchor?.();
+  }
+  async function _ephonePositionGroupMessage(view, index, offset = 0) {
+    if (index < 0 || !view.ready || view !== _ephoneHistoryView) return false;
+    const timestamp = view.chat.history[index]?.timestamp;
+    view.navigating = true;
+    view.autoBottom = false;
+    view.keepReadingRound = true;
+    try {
+      while (_0x5baa4a && view === _ephoneHistoryView) await new Promise(resolve => setTimeout(resolve, 16));
+      if (view !== _ephoneHistoryView || view.readingAway) return false;
+      if (index < _ephoneHistoryStart(view)) await _0x1dfcdf(index);
+      if (view !== _ephoneHistoryView || view.readingAway) return false;
+      const row = _ephoneMessageNode(timestamp), scroller = document.getElementById("chat-messages");
+      if (!row || !scroller.clientHeight) return false;
+      view.releaseAnchor?.();
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      const transitions = scroller.getAnimations().filter(animation => animation instanceof CSSTransition);
+      await Promise.allSettled(transitions.map(animation => animation.finished));
+      if (view !== _ephoneHistoryView || view.readingAway || !row.isConnected) return false;
+      const alignment = Math.max(1 - row.getBoundingClientRect().height, Math.min(scroller.clientHeight - 1, offset || 0));
+      scroller.scrollTop += row.getBoundingClientRect().top - scroller.getBoundingClientRect().top - alignment;
+      _ephoneAnchorHistory(scroller, view).observe?.();
+      return true;
+    } finally {
+      view.navigating = false;
+      if (view === _ephoneHistoryView) _ephoneSyncRoundNavigation(view.chat);
+    }
+  }
+  async function _ephoneResumeGroupReading(view) {
+    if (!view.readingSpace || !document.getElementById("chat-messages").clientHeight) return;
+    view.readingAway = false;
+    const reading = window.EPhoneGroupReading, history = view.chat.history;
+    const saved = reading.read(view.readingSpace, view.chat.id);
+    view.unreadIndex = reading.firstUnread(history, saved?.boundary);
+    view.unreadBoundary = view.unreadIndex >= 0 ? saved.boundary : null;
+    _ephoneSyncRoundNavigation(view.chat);
+    if (!saved || saved.atEnd && view.unreadIndex < 0) return;
+    const index = reading.locate(history, saved.anchor);
+    if (index >= 0) await _ephonePositionGroupMessage(view, index, String(history[index].timestamp) === saved.anchor.timestamp ? saved.offset : 0);
+    else if (view.unreadIndex >= 0) await _ephonePositionGroupMessage(view, view.unreadIndex);
+  }
   function _ephoneReadingRoundReference(view) {
     const scroller = document.getElementById("chat-messages");
     if (!view?.ready || view !== _ephoneHistoryView || !scroller) return null;
@@ -15224,13 +15282,20 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     const nav = document.getElementById("reply-round-nav");
     if (!nav || !window.ephoneChatRounds || String(chat?.id) !== String(_0x5ea3c1.activeChatId)) return;
     const count = window.ephoneChatRounds.rounds(chat).length;
-    nav.hidden = !count;
+    const unreadButton = document.getElementById("group-first-unread-btn");
+    const hasUnread = _ephoneHistoryView?.chat === chat && _ephoneHistoryView.unreadIndex >= 0;
+    unreadButton.hidden = !hasUnread;
+    nav.hidden = !count && !hasUnread;
     const previous = window.ephoneChatRounds.target(chat, true, _ephoneReadingRoundReference(_ephoneHistoryView));
     const busy = Boolean(_ephoneHistoryView?.navigating);
     for (const [id, allowed] of [["reply-round-current-btn", count > 0], ["reply-round-previous-btn", Boolean(previous)], ["reply-round-latest-btn", true]]) {
       const button = document.getElementById(id);
-      if (button) button.disabled = busy || !allowed;
+      if (button) {
+        button.hidden = !count && id !== "reply-round-latest-btn";
+        button.disabled = busy || !allowed;
+      }
     }
+    unreadButton.disabled = busy;
     _ephoneLayoutRoundNavigation();
   }
   function _ephoneMessageNode(timestamp) {
@@ -15356,6 +15421,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       restore,
       release,
       observe() {
+        observer.observe(scroller);
         for (const child of scroller.children) {
           observer.observe(child);
           if (child === node) break;
@@ -15368,8 +15434,15 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     (_0x50e90a(), _0x232053());
     const _0xc04a0d = _0x5ea3c1[_0x2ad8a8(0x1255)][_0x37236d];
     if (!_0xc04a0d) return;
+    if ((_0xc04a0d.isGroup || _0xc04a0d.isSpectatorGroup) && String(_0x37236d) !== String(_0x5ea3c1.activeChatId)) return;
+    _ephoneSaveGroupReading(_ephoneHistoryView);
+    clearTimeout(_ephoneHistoryView?.saveReadingTimer);
     _ephoneHistoryView?.releaseAnchor?.();
     const historyView = _ephoneHistoryView = { chat: _0xc04a0d, ready: false, autoBottom: true };
+    if (_0xc04a0d.isGroup || _0xc04a0d.isSpectatorGroup) {
+      historyView.readingSpace = _0x24f906.chats.db.name;
+      historyView.readingAway = !document.getElementById("chat-interface-screen").classList.contains("active");
+    }
     _0x5baa4a = false;
     if (window.ephoneActiveChatForSendAs !== String(_0xc04a0d.id || _0x37236d)) {
       _0xephoneSendAsName = null;
@@ -15565,6 +15638,8 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       (_0x7ca9ca[_0x2ad8a8(0x71a)] = _0x2ad8a8(0x834)),
       _0x4cac0d[_0x2ad8a8(0x3fe)](_0x7ca9ca));
     _ephoneSyncReplyControls();
+    if (historyView.readingSpace && document.getElementById("chat-messages").clientHeight) await _ephoneResumeGroupReading(historyView);
+    if (historyView !== _ephoneHistoryView) return;
     const _0x53098e = _0x4cac0d[_0x2ad8a8(0xa9b)](_0x2ad8a8(0x13ab)),
       _0x174b29 = [];
     (_0x53098e[_0x2ad8a8(0x9bb)]((_0x4051e2) => {
@@ -54879,11 +54954,25 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
   for (const [value, label] of Object.entries(_ephonePlotNoteKinds)) {
     _ephonePlotNoteKind.add(new Option(label, value));
   }
+  function syncPlotNoteKind() {
+    const avoiding = _ephonePlotNoteKind.value === "avoid";
+    noteKnowledge.hidden = avoiding;
+    const hint = document.getElementById("gr-avoid-hint");
+    hint.hidden = !avoiding;
+    const edit = _ephonePlotNoteSession?.edit;
+    hint.textContent = edit?.kind === "avoid"
+      ? "修改内容会保留原来的三章范围。"
+      : "可用原文，也可概括成一句话。保存后对接下来三章生效。";
+    if (avoiding) _ephonePlotNoteText.removeAttribute("maxlength");
+    else _ephonePlotNoteText.maxLength = 180;
+  }
+  _ephonePlotNoteKind.addEventListener("change", syncPlotNoteKind);
   function _ephoneEditPlotNote(note = null) {
     _ephonePlotNoteSession.edit = note;
     _ephonePlotNoteSession.source = note?.source || null;
     _ephonePlotNoteText.value = note?.text || "";
     _ephonePlotNoteKind.value = note?.kind || "open";
+    syncPlotNoteKind();
     renderNotePeople(note?.knownBy);
     _ephonePlotNoteSave.textContent = note ? "保存修改" : "添加记录";
     _ephonePlotNoteCancel.hidden = !note;
@@ -54892,7 +54981,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
   function _ephoneRenderPlotNotes(story) {
     const host = document.getElementById("gr-notebook-notes");
     const notes = Array.isArray(story.plotNotebook) ? story.plotNotebook : [];
-    const { included } = window.EPhoneNovelContext.notebookContext(notes);
+    const { included } = window.EPhoneNovelContext.notebookContext(notes, [], story.chapters?.length || 0);
     host.replaceChildren();
     for (const [kind, label] of Object.entries(_ephonePlotNoteKinds)) {
       const group = notes.filter(note => note?.kind === kind && typeof note.id === "string");
@@ -54932,7 +55021,12 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
           link.disabled = index < 0;
           actions.prepend(link);
         }
-        if (!included.has(note.id)) {
+        if (note.kind === "avoid" && Number.isInteger(note.startIndex)) {
+          const hint = document.createElement("small");
+          const range = "适用第 " + (note.startIndex + 1) + "–" + (note.startIndex + 3) + " 章";
+          hint.textContent = range + (included.has(note.id) ? "" : " · 已结束");
+          row.append(hint);
+        } else if (!included.has(note.id)) {
           const hint = document.createElement("span");
           hint.textContent = "仅手账显示";
           actions.prepend(hint);
@@ -54965,7 +55059,10 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
         fresh.plotNotebook = expected ? notes.filter(note => note?.id !== expected.id) : notes.slice();
         if (changes) {
           const chapterKey = expected?.chapterKey ?? session.chapterKey;
-          fresh.plotNotebook.push({ id: expected?.id || crypto.randomUUID(), ...(chapterKey ? { chapterKey } : {}),
+          const windowSettings = changes.kind === "avoid" ? {
+            startIndex: expected?.kind === "avoid" && Number.isInteger(expected.startIndex) ? expected.startIndex : fresh.chapters.length
+          } : {};
+          fresh.plotNotebook.push({ id: expected?.id || crypto.randomUUID(), ...windowSettings, ...(chapterKey ? { chapterKey } : {}),
             ...(session.source ? { source: session.source } : {}), ...changes });
         }
         await table.update(session.storyId, { plotNotebook: fresh.plotNotebook });
@@ -54982,7 +55079,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       if (_ephonePlotNoteSession === session) _ephonePlotNoteSave.disabled = false;
     }
   }
-  async function openPlotNotebook(source = null) {
+  async function openPlotNotebook(source = null, kind) {
     const storyId = _0x5576d5.activeStoryId;
     const story = await _0x24f906.grStories.get(storyId);
     if (!story || !_ephoneNovelReaderIsCurrent(storyId) || _ephonePlotNotebook.open) return;
@@ -54993,9 +55090,13 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     _ephonePlotNoteSession = { storyId, chapterKey: key, people, edit: null, busy: false };
     _ephonePlotNoteSave.disabled = false;
     _ephoneEditPlotNote();
+    if (kind) {
+      _ephonePlotNoteKind.value = kind;
+      syncPlotNoteKind();
+    }
     if (source) {
       _ephonePlotNoteSession.source = source;
-      _ephonePlotNoteText.value = source.quote.slice(0, _ephonePlotNoteText.maxLength);
+      _ephonePlotNoteText.value = kind === "avoid" ? source.quote : source.quote.slice(0, _ephonePlotNoteText.maxLength);
     }
     _ephoneRenderPlotNotes(story);
     const summaries = document.getElementById("gr-notebook-summary-list");
@@ -55027,7 +55128,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     if (!text) { _ephonePlotNoteStatus.textContent = "请先填写手账内容。"; return; }
     const kind = _ephonePlotNoteKind.value;
     const knownBy = [...notePeople.querySelectorAll("input:checked")].map(input => ({ key: input.value, name: input.dataset.name }));
-    if (Object.hasOwn(_ephonePlotNoteKinds, kind)) void _ephoneSavePlotNote(_ephonePlotNoteSession?.edit, { kind, text, ...(noteRestricted.checked ? { knownBy } : {}) });
+    if (Object.hasOwn(_ephonePlotNoteKinds, kind)) void _ephoneSavePlotNote(_ephonePlotNoteSession?.edit, { kind, text, ...(kind !== "avoid" && noteRestricted.checked ? { knownBy } : {}) });
   });
   const _ephoneNovelDirectionCards = document.getElementById("gr-direction-cards");
   _ephoneNovelDirectionCards.addEventListener("click", event => {
@@ -55171,6 +55272,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     _ephoneSyncNovelControls();
   });
   document.getElementById("gr-complete-chapter-btn")?.addEventListener("click", () => _0x10ebb8(false, undefined, true));
+  window.EPhoneNovelGenerationHistory.mount(document, () => _0x24f906.globalSettings);
   document.getElementById("gr-last-response-close")?.addEventListener("click", () => document.getElementById("gr-last-response-modal").classList.remove("visible"));
   document.getElementById("gr-last-response-btn")?.addEventListener("click", async () => {
     const storyId = _0x5576d5.activeStoryId, story = await _0x24f906.grStories.get(storyId);
@@ -55842,6 +55944,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
   }
   function _ephoneSyncNovelControls() {
     const button = document.getElementById("gr-generate-btn"), reroll = document.getElementById("gr-reroll-btn");
+    document.getElementById("gr-input-preview-open").disabled = _0x5576d5.isGenerating || _ephoneChapterBusy(_0x5576d5.activeStoryId);
     if (button) {
       button.disabled = _0x5576d5.isGenerating || _ephoneChapterBusy(_0x5576d5.activeStoryId);
       let label = button.querySelector("#gr-gen-text");
@@ -56059,12 +56162,14 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       context.text += "\n\n# 本作品明确指定的用户身份\n" + (preset.persona || preset.content || "（未填写）") + "\n此身份属于本作品的代入设定，不自动改变其他角色档案中的原聊天对象。";
     }
     const books = settings.bookIds?.length ? await _0x24f906.worldBooks.toArray() : [];
+    const castChars = context.text.length;
     const references = window.EPhoneNovelMemory.references();
     for (const id of new Set((settings.bookIds || []).map(String))) {
       const book = books.find((row) => String(row.id) === String(id));
       if (!book) throw new Error("所选世界书已不存在，请在作品设定重新选择。");
       context.text += "\n\n# 所选世界书：" + book.name + "\n" + (book.content || []).filter((row) => row.enabled !== false).map((row) => references.add(row.content || "")).join("\n\n");
     }
+    const worldBookChars = context.text.length - castChars;
     if (settings.writingPresetId !== null) {
       const writing = window.EPhoneWritingPresets;
       const selection = writing.bookSelection(settings);
@@ -56078,9 +56183,110 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
         context.text += "\n将已启用预设的写作要求应用于小说正文。输出仍采用本次要求的小说标签结构；聊天气泡、消息数组等聊天界面格式不用于小说。";
       }
     }
+    context.sourceChars = { "人物、关系与聊天参考": castChars, "世界书": worldBookChars, "写作预设": context.text.length - castChars - worldBookChars };
     return context;
   }
-  async function _0x10ebb8(rewrite = false, rewriteDirection, completeChapter = false) {
+  async function _ephoneNovelMaterial(story, personaDb) {
+    const [author, context] = await Promise.all([_0x24f906.grAuthors.get(story.authorId), _ephoneNovelSources(story, personaDb)]);
+    if (!author) throw new Error("所选作者已不存在，请在作品设定重新选择文风。");
+    return { author, context };
+  }
+  function _ephoneComposeNovelPrompt(story, chapters, direction, continuation, { author, context }, modes) {
+    const previous = chapters.at(-1), target = Math.max(1, Number(story.settings?.outputLength) || 500);
+    const chapterRows = window.EPhoneNovelContext.chapterInputs(chapters, modes);
+    const progress = chapterRows.map(row => row.recapText).join("\n\n");
+    const lastRow = chapterRows.at(-1);
+    const continuity = window.EPhoneNovelContext.continuity(chapters, context.people);
+    const hasContinuationText = Boolean(continuation?.chapter.content?.trim());
+    const progression = window.EPhoneNovelContext.progression({ hasPrevious: Boolean(previous), completing: hasContinuationText });
+    const notebook = window.EPhoneNovelContext.notebookContext(story.plotNotebook, context.people, chapters.length).text;
+    let prompt = "# 写作任务\n你是小说创作者，使用所选作者「" + author.name + "」的文风：\n" + (author.style || "自然流畅，人物鲜明") +
+      "\n本作品《" + story.title + "》的第" + (chapters.length + 1) + "章，正文目标约" + target + "字。以完整场景、自然对话、人物行动和合理节奏组织内容，不为凑字数重复，也不要只写摘要或开头。\n" +
+      "# 使用资料的约束\n先完整核对人物档案、关系双方的身份/年龄/辈分、说话习惯和已发生事实，再写正文。不把群聊当作一个人物，不互换档案里的‘我’，不凭同群就编造亲属/师徒/恋爱关系。称呼和行为必须与明确关系一致。\n" +
+      "本作品明确的IF线只改写指定设定，未指定的性格和人物关系继续遵守档案；创作者知道私人资料，不等于每个角色都知道。引用聊天和记忆是历史参考，不强行逐条重演。小说为独立作品，不修改真实聊天、关系或账本。\n" +
+      "续写从上一章结尾的场景、时间、人物位置、已知信息、未完成约定继续，不能反复重新介绍或忘记铺垫，也不能把尚未发生的安排当成已完成。重写时被替换的章节不作为已经发生的剧情。\n" +
+      "# 本作品世界观 / IF线\n" + (story.settings?.macroWorldView || "遵守所选人物和世界书；未指定时不要擅自改换时代或人物身份。") +
+      "\n\n" + context.text + "\n\n# 已完成各章进度\n" + (progress || "这是作品开篇，尚无已完成章节。") +
+      (lastRow?.useSummary ? "" : "\n\n# 上一章完整正文（承接结尾，不重复抄写）\n" + (lastRow?.previousText || "（开篇，无上一章）")) +
+      "\n\n" + (lastRow?.useSummary ? continuity.text.replace("各章进度、上一章完整正文", "各章进度与上一章摘要") : continuity.text) +
+      "\n\n" + progression +
+      (notebook ? "\n\n" + notebook : "") +
+      "\n\n# 本次剧情方向\n" + (direction || "按当前人物动机和未完成情节自然展开。") +
+      '\n\n# 章节标题\n写完正文后，围绕本章最重要的冲突、转折、秘密或关系变化，从正文原文中选一句有代表性、有张力、让读者想继续看的角色原话当标题；没有合适对话时选一句关键原文。优先选择有潜台词或悬念、能够代表这一章独特进展的句子，避免普通寒暄、随手挑第一句话、重复人设特点或沿用前章标题；平静章节可以抓住关键情绪变化，不强行制造冲突。吸引力来自真实内容，不夸大、不编造悬念。标题必须能在正文中找到，不另造抽象意象、华丽四字词组或概括性题目，不加第几章编号，不拼接不同句子，不改写原句。\n# 输出格式\n分别使用以下标签输出，不使用JSON字符串，也不需要对正文引号或换行转义：\n<novel_title>从本章正文摘录的一句话</novel_title>\n<novel_content>完整小说正文，保留自然换行</novel_content>\n<novel_summary>给下一章用的精炼接续记录：本章真正新增或改变的事实；初次出现/再次出现的相关人物及彼此已成立的认识和称呼（不能把提及某人当成见过面）；结尾实际的时间、地点、在场者、正在进行的动作和未消退的情绪；已完成与仍待履行的约定、未解决的问题，以及各人新知道或仍不知道的重要信息。记录故事内已有的日期、昼夜或相对时间线索；没有依据时注明时间未定，不把章节编号、实际生成时间当成故事日期，也不把一章视为一天。分四项简记：已发生的变化、已写过的桥段、仍待兑现的线索、章末状态。写明哪个角色做了哪件事、带来了什么后果，以及旧线索是已经兑现、发生变化还是仍未解决。只记与续写有关的内容，不复述整章，也不把计划写成已完成。</novel_summary>\n正文不可省略，不输出详细思维链。';
+    if (hasContinuationText) prompt += window.EPhoneNovelResponse.continuationPrompt(continuation.chapter.content, target);
+    const writingInstruction = hasContinuationText ? "只接写本章已保存正文之后的剩余部分，先接完末尾断句，不重复前文。" : "请写出这一章完整正文。";
+    const sourceChars = { ...context.sourceChars, "前文章节": progress.length + (lastRow?.previousText.length || 0), "剧情手账": notebook.length, "作品世界观": (story.settings?.macroWorldView || "").length };
+    const totalChars = prompt.length + writingInstruction.length;
+    sourceChars["写作要求与剧情方向"] = totalChars - Object.values(sourceChars).reduce((a, b) => a + b, 0);
+    return { prompt, writingInstruction, target, chapterRows, sourceChars, totalChars };
+  }
+  const _ephoneInputPreview = document.getElementById("gr-input-preview");
+  const _ephonePreviewTotal = document.getElementById("gr-input-preview-total");
+  const _ephonePreviewSend = document.getElementById("gr-input-preview-send");
+  let _ephoneInputSession = null;
+  function _ephoneRenderInputPreview(session, initial = false) {
+    const data = _ephoneComposeNovelPrompt(session.story, session.story.chapters || [], session.direction, null, session.material, session.modes);
+    const estimate = chars => window.ephoneRequestContext.estimate(chars).toLocaleString();
+    _ephonePreviewTotal.textContent = "预计输入约 " + estimate(data.totalChars) + " tokens（" + data.totalChars.toLocaleString() + " 个字符）。按写作文本估算，实际用量以接口为准。";
+    const sources = document.getElementById("gr-input-preview-sources");
+    sources.replaceChildren();
+    for (const [label, characters] of Object.entries(data.sourceChars).sort((a, b) => b[1] - a[1])) {
+      const term = document.createElement("dt"), value = document.createElement("dd");
+      term.textContent = label;
+      value.textContent = "约 " + estimate(characters) + " tokens";
+      sources.append(term, value);
+    }
+    const rows = document.getElementById("gr-input-preview-chapters");
+    if (initial) {
+      rows.replaceChildren();
+      if (!data.chapterRows.length) rows.textContent = "这是开篇，尚无前文章节。";
+      for (const row of [...data.chapterRows].sort((a, b) => b.characters - a.characters)) {
+        const label = document.createElement("label"), checkbox = document.createElement("input"), caption = document.createElement("span");
+        checkbox.type = "checkbox";
+        checkbox.checked = row.useSummary;
+        checkbox.disabled = !row.hasSummary;
+        checkbox.addEventListener("change", () => { session.modes.set(row.index, checkbox.checked); _ephoneRenderInputPreview(session); });
+        session.captions.set(row.index, caption);
+        label.append(checkbox, caption);
+        rows.append(label);
+      }
+    }
+    for (const row of data.chapterRows) {
+      const mode = row.useSummary ? "仅摘要" : row.hasSummary ? "含正文" : "无可用摘要";
+      session.captions.get(row.index).textContent = "第 " + (row.index + 1) + " 章 · " + row.title + "（" + mode + "，约 " + estimate(row.characters) + " tokens）";
+    }
+  }
+  document.getElementById("gr-input-preview-open").addEventListener("click", async () => {
+    if (_0x5576d5.isGenerating || _ephoneInputPreview.open) return;
+    const storyId = _0x5576d5.activeStoryId;
+    const session = { storyId, direction: document.getElementById("gr-direction-input").value.trim(), modes: new Map(), captions: new Map() };
+    _ephoneInputSession = session;
+    _ephonePreviewSend.disabled = true;
+    _ephonePreviewTotal.textContent = "正在本机计算输入量…";
+    document.getElementById("gr-input-preview-sources").replaceChildren();
+    document.getElementById("gr-input-preview-chapters").replaceChildren();
+    _ephoneInputPreview.showModal();
+    try {
+      session.story = await _0x24f906.grStories.get(storyId);
+      if (!session.story) throw new Error("作品已删除。");
+      session.material = await _ephoneNovelMaterial(session.story, window.db.spaceProfiles.db);
+      if (session !== _ephoneInputSession || !_ephoneInputPreview.open || !_ephoneNovelReaderIsCurrent(storyId)) return;
+      _ephoneRenderInputPreview(session, true);
+      _ephonePreviewSend.disabled = false;
+    } catch (error) {
+      if (session === _ephoneInputSession) _ephonePreviewTotal.textContent = error.message;
+    }
+  });
+  document.getElementById("gr-input-preview-close").addEventListener("click", () => _ephoneInputPreview.close());
+  _ephoneInputPreview.addEventListener("close", () => { if (!_ephoneInputPreview.open) _ephoneInputSession = null; });
+  _ephonePreviewSend.addEventListener("click", () => {
+    const session = _ephoneInputSession;
+    if (_ephonePreviewSend.disabled || !session || !_ephoneNovelReaderIsCurrent(session.storyId)) return;
+    _ephonePreviewSend.disabled = true;
+    _ephoneInputPreview.close();
+    void _0x10ebb8(false, undefined, false, session);
+  });
+  async function _0x10ebb8(rewrite = false, rewriteDirection, completeChapter = false, previewChoice = null) {
     if (_0x5576d5.isGenerating) return;
     if (_ephoneNovelMemoryJob?.id === _0x5576d5.activeStoryId) return;
     if (_ephoneNovelChapterMutation !== null && _ephoneNovelChapterMutation === _0x5576d5.activeStoryId) return;
@@ -56106,6 +56312,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       button = document.getElementById("gr-generate-btn"), label = document.getElementById("gr-gen-text");
     let received = null, reservation = null, finishedChapterIndex = null, api = "primary", responseModel = "", draftQueue = Promise.resolve(), lastDraftAt = 0, paintTimer = 0, maxTextGapMs = 0,
       requestStartedAt = null, preparationMs = null, headersMs = null, httpDetails = null, requestDetails = null, draftBackup = {};
+    let historyEndpoint, historySecret, historyError, httpProviderError;
     async function saveReservedChapter(generation, interrupted = false) {
       const title = "第 " + (reservation.index + 1) + " 章（未完）";
       let parsed;
@@ -56161,6 +56368,14 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       const continuation = completeChapter ? _ephoneIncompleteNovel(story) : null;
       if (completeChapter && !continuation) throw new Error("未完成的章节已变化，请重新打开作品后检查；没有发起 API 请求。");
       const originalChapters = story.chapters || [];
+      if (previewChoice && (storyId !== previewChoice.storyId || story.title !== previewChoice.story.title ||
+          story.authorId !== previewChoice.story.authorId || JSON.stringify(story.settings) !== JSON.stringify(previewChoice.story.settings) ||
+          JSON.stringify(story.plotNotebook) !== JSON.stringify(previewChoice.story.plotNotebook) ||
+          originalChapters.length !== (previewChoice.story.chapters || []).length
+          || originalChapters.some((chapter, index) => {
+            const old = previewChoice.story.chapters[index];
+            return chapter.readingId !== old.readingId || chapter.title !== old.title || chapter.content !== old.content || chapter.summary !== old.summary || chapter.summaryStale !== old.summaryStale;
+          }))) throw new Error("前文章节已变化，请重新预览本次输入。");
       const chapters = rewrite || continuation ? originalChapters.slice(0, -1) : originalChapters;
       const direction = rewrite ? (rewriteDirection === undefined ? story.chapters?.at(-1)?.generationDirection || "" : rewriteDirection) : inputDirection || continuation?.chapter.generationDirection || "";
       api = story.settings?.generationApi === "secondary" ? "secondary" : "primary";
@@ -56195,31 +56410,11 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       else connection = _ephoneApiFor("novel");
       const { proxyUrl, apiKey, model } = connection;
       responseModel = model;
+      historySecret = apiKey;
       const useStream = story.settings?.streamOutput !== false;
-      const author = await _0x24f906.grAuthors.get(story.authorId);
-      if (!author) throw new Error("所选作者已不存在，请在作品设定重新选择文风。");
-      const previous = chapters.at(-1), target = Math.max(1, Number(story.settings?.outputLength) || 500);
-      const context = await _ephoneNovelSources(story, personaDb);
-      const progress = window.EPhoneNovelContext.recap(chapters);
-      const continuity = window.EPhoneNovelContext.continuity(chapters, context.people);
-      const hasContinuationText = Boolean(continuation?.chapter.content?.trim());
-      const progression = window.EPhoneNovelContext.progression({ hasPrevious: Boolean(previous), completing: hasContinuationText });
-      const notebook = window.EPhoneNovelContext.notebookContext(story.plotNotebook, context.people).text;
-      let prompt = "# 写作任务\n你是小说创作者，使用所选作者「" + author.name + "」的文风：\n" + (author.style || "自然流畅，人物鲜明") +
-        "\n本作品《" + story.title + "》的第" + (chapters.length + 1) + "章，正文目标约" + target + "字。以完整场景、自然对话、人物行动和合理节奏组织内容，不为凑字数重复，也不要只写摘要或开头。\n" +
-        "# 使用资料的约束\n先完整核对人物档案、关系双方的身份/年龄/辈分、说话习惯和已发生事实，再写正文。不把群聊当作一个人物，不互换档案里的‘我’，不凭同群就编造亲属/师徒/恋爱关系。称呼和行为必须与明确关系一致。\n" +
-        "本作品明确的IF线只改写指定设定，未指定的性格和人物关系继续遵守档案；创作者知道私人资料，不等于每个角色都知道。引用聊天和记忆是历史参考，不强行逐条重演。小说为独立作品，不修改真实聊天、关系或账本。\n" +
-        "续写从上一章结尾的场景、时间、人物位置、已知信息、未完成约定继续，不能反复重新介绍或忘记铺垫，也不能把尚未发生的安排当成已完成。重写时被替换的章节不作为已经发生的剧情。\n" +
-        "# 本作品世界观 / IF线\n" + (story.settings?.macroWorldView || "遵守所选人物和世界书；未指定时不要擅自改换时代或人物身份。") +
-        "\n\n" + context.text + "\n\n# 已完成各章进度\n" + (progress || "这是作品开篇，尚无已完成章节。") +
-        "\n\n# 上一章完整正文（承接结尾，不重复抄写）\n" + (previous?.content || "（开篇，无上一章）") +
-        "\n\n" + continuity.text +
-        "\n\n" + progression +
-        (notebook ? "\n\n" + notebook : "") +
-        "\n\n# 本次剧情方向\n" + (direction || "按当前人物动机和未完成情节自然展开。") +
-        '\n\n# 章节标题\n写完正文后，围绕本章最重要的冲突、转折、秘密或关系变化，从正文原文中选一句有代表性、有张力、让读者想继续看的角色原话当标题；没有合适对话时选一句关键原文。优先选择有潜台词或悬念、能够代表这一章独特进展的句子，避免普通寒暄、随手挑第一句话、重复人设特点或沿用前章标题；平静章节可以抓住关键情绪变化，不强行制造冲突。吸引力来自真实内容，不夸大、不编造悬念。标题必须能在正文中找到，不另造抽象意象、华丽四字词组或概括性题目，不加第几章编号，不拼接不同句子，不改写原句。\n# 输出格式\n分别使用以下标签输出，不使用JSON字符串，也不需要对正文引号或换行转义：\n<novel_title>从本章正文摘录的一句话</novel_title>\n<novel_content>完整小说正文，保留自然换行</novel_content>\n<novel_summary>给下一章用的精炼接续记录：本章真正新增或改变的事实；初次出现/再次出现的相关人物及彼此已成立的认识和称呼（不能把提及某人当成见过面）；结尾实际的时间、地点、在场者、正在进行的动作和未消退的情绪；已完成与仍待履行的约定、未解决的问题，以及各人新知道或仍不知道的重要信息。记录故事内已有的日期、昼夜或相对时间线索；没有依据时注明时间未定，不把章节编号、实际生成时间当成故事日期，也不把一章视为一天。分四项简记：已发生的变化、已写过的桥段、仍待兑现的线索、章末状态。写明哪个角色做了哪件事、带来了什么后果，以及旧线索是已经兑现、发生变化还是仍未解决。只记与续写有关的内容，不复述整章，也不把计划写成已完成。</novel_summary>\n正文不可省略，不输出详细思维链。';
-      if (hasContinuationText) prompt += window.EPhoneNovelResponse.continuationPrompt(continuation.chapter.content, target);
-      const writingInstruction = hasContinuationText ? "只接写本章已保存正文之后的剩余部分，先接完末尾断句，不重复前文。" : "请写出这一章完整正文。";
+      const previous = chapters.at(-1);
+      const material = previewChoice?.material || await _ephoneNovelMaterial(story, personaDb);
+      const { prompt, writingInstruction, target } = _ephoneComposeNovelPrompt(story, chapters, previewChoice?.direction ?? direction, continuation, material, previewChoice?.modes);
       requestDetails = { targetWords: target, stream: useStream, outputLimit: null, stopConfigured: false, mode: continuation ? "complete_chapter" : rewrite ? "rewrite" : "new_chapter" };
       // Observe the body after payload protection. Never include the URL,
       // authorization headers or connection settings in this local snapshot.
@@ -56238,9 +56433,11 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
         const request = _0x20e281(model, apiKey, prompt, [{ role: "user", content: writingInstruction }]);
         const endpoint = new URL(request.url);
         if (useStream) { endpoint.pathname = endpoint.pathname.replace(/:generateContent$/, ":streamGenerateContent"); endpoint.searchParams.set("alt", "sse"); }
+        historyEndpoint = endpoint.href;
         response = await window.EPhoneTwinTail.send(fetch, endpoint.href, { ...request.data, signal: controller.signal, ephoneReceiveMode: "xhr", ephoneContextRequest: requestAudit }, twinTailScope);
       } else {
-        response = await _ephoneApiFetch(_ephoneBuildApiEndpoint(proxyUrl, "chat/completions"), {
+        historyEndpoint = _ephoneBuildApiEndpoint(proxyUrl, "chat/completions");
+        response = await _ephoneApiFetch(historyEndpoint, {
           method: "POST", signal: controller.signal, stream: useStream, ephoneReceiveMode: "xhr", ephoneContextRequest: requestAudit, ephoneTwinTail: twinTailScope, headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
           body: JSON.stringify({ model, messages: [{ role: "system", content: prompt }, { role: "user", content: writingInstruction }], temperature: 0.9, stream: useStream })
         });
@@ -56248,7 +56445,11 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       headersMs = Date.now() - requestStartedAt;
       httpDetails = { status: response.status, transport: response.ephoneTransport || "browser fetch", reception: response.ephoneReceiveDiagnostics || null, contentType: response.headers?.get("content-type") || "",
         requestId: response.headers?.get("x-request-id") || response.headers?.get("request-id") || response.headers?.get("x-oneapi-request-id") || "" };
-      if (!response.ok) throw new Error("API 请求失败：" + response.status + " - " + await response.text());
+      if (!response.ok) {
+        const details = await response.text();
+        try { httpProviderError = JSON.parse(details)?.error; } catch { /* Some providers only send text. */ }
+        throw new Error("API 请求失败：" + response.status + " - " + details);
+      }
       // Consume this one HTTP response through natural EOF. Compatible APIs
       // can send protocol end markers before their final prose/usage arrives.
       const output = await window.EPhoneTwinTail.read(response, { signal: controller.signal, waitForEOF: true, extractText: window.ephoneChatResponse.extractText,
@@ -56339,6 +56540,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       }
     } catch (error) {
       const stopped = error.name === "AbortError" || controller.signal.aborted && error.code === "NOVEL_CONTENT_MISSING";
+      historyError = error;
       await draftQueue.catch(() => {});
       if (!received && (reservation || requestStartedAt !== null)) received = { raw: error.partialRaw || _0x5576d5.previewRaw || "", wireEvidence: error.wireEvidence, unparsedEvents: error.unparsedEvents || [],
         stats: { ...error.stats, preparationMs, headersMs, totalMs: Date.now() - _0x5576d5.startedAt }, http: httpDetails, request: requestDetails, lifecycle: lifecycleSnapshot(),
@@ -56358,6 +56560,17 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       document.removeEventListener("visibilitychange", trackVisibility);
       document.removeEventListener("freeze", trackFreeze);
       window.removeEventListener("offline", trackOffline);
+      if (historyEndpoint) {
+        try {
+          const bodyCharacters = received?.bodyCharacters ?? window.EPhoneNovelChapters.count(_ephoneNovelPreviewText(received?.raw));
+          const history = window.EPhoneNovelGenerationHistory;
+          const entry = history.record({ endpoint: historyEndpoint, model: responseModel, secret: historySecret,
+            mode: requestDetails.mode, api, startedAt: requestStartedAt, generation: received, bodyCharacters,
+            stopped: controller.signal.aborted, error: historyError, httpProviderError });
+          await history.append(_0x24f906.globalSettings, entry);
+          document.dispatchEvent(new Event("gr-generation-history-updated"));
+        } catch (error) { console.warn("绿江本地生成记录写入失败", error.name); }
+      }
       const pending = _0x5576d5.pendingChapter;
       _0x5576d5.pendingChapter = null;
       if (pending) _0x5576d5.previewActive = false;
@@ -56491,7 +56704,8 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
             return saved;
           });
           const keys = new Set(chapters.map(chapterKey));
-          const plotNotebook = (fresh.plotNotebook || []).filter(note => keys.has(note?.source?.key ?? note?.chapterKey));
+          const plotNotebook = (fresh.plotNotebook || []).filter(note => keys.has(note?.source?.key ?? note?.chapterKey))
+            .map(note => note.kind === "avoid" && note.startIndex > chapters.length ? { ...note, startIndex: chapters.length } : note);
           const chapterVersions = Object.fromEntries(Object.entries(fresh.chapterVersions || {}).filter(([key]) => keys.has(key)));
           return table.add({ title: name, authorId: fresh.authorId, settings: fresh.settings, chapters, plotNotebook, chapterVersions,
             branchOrigin: { id: storyId, title: fresh.title, chapter: index + 1 }, lastUpdated: Date.now() });
@@ -56541,6 +56755,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     if (returnPoint?.id !== id) returnPoint = null;
     document.getElementById("gr-search-return").hidden = !returnPoint;
     document.getElementById("gr-quote-note").hidden = !selectedExcerpt;
+    document.getElementById("gr-avoid-excerpt").hidden = !selectedExcerpt;
     document.getElementById("gr-reading-actions").hidden = !selectedExcerpt && !returnPoint;
   }
   function readerAnchor() {
@@ -56561,14 +56776,16 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     selectedExcerpt = readerAnchor();
     syncReadingActions(_0x5576d5.activeStoryId);
   });
-  const quoteButton = document.getElementById("gr-quote-note");
-  let pressingExcerpt;
-  quoteButton.onpointerdown = event => { pressingExcerpt = selectedExcerpt; event.preventDefault(); };
-  quoteButton.onclick = () => {
-    const source = pressingExcerpt || selectedExcerpt;
-    pressingExcerpt = null;
-    if (source) void openPlotNotebook(source);
-  };
+  for (const [id, kind] of [["gr-quote-note", null], ["gr-avoid-excerpt", "avoid"]]) {
+    const button = document.getElementById(id);
+    let pressingExcerpt;
+    button.onpointerdown = event => { pressingExcerpt = selectedExcerpt; event.preventDefault(); };
+    button.onclick = () => {
+      const source = pressingExcerpt || selectedExcerpt;
+      pressingExcerpt = null;
+      if (source) void openPlotNotebook(source, kind);
+    };
+  }
   function excerptRange(body, quote, offset) {
     const text = body.textContent;
     let start = text.indexOf(quote);
@@ -65592,14 +65809,38 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
         },
       ));
     const _0x3875f9 = document["getElementById"]("chat-messages");
+    window.addEventListener("pagehide", _ephoneLeaveGroupReading);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) _ephoneLeaveGroupReading();
+      else if (_ephoneHistoryView?.readingAway && _ephoneHistoryView.ready && _0x3875f9.clientHeight)
+        void _ephoneResumeGroupReading(_ephoneHistoryView);
+    });
+    document.getElementById("group-first-unread-btn").addEventListener("click", async () => {
+      const view = _ephoneHistoryView;
+      if (!view?.unreadBoundary || view.navigating) return;
+      const index = window.EPhoneGroupReading.firstUnread(view.chat.history, view.unreadBoundary);
+      const boundary = view.unreadBoundary;
+      view.unreadIndex = -1;
+      view.unreadBoundary = null;
+      _ephoneSyncRoundNavigation(view.chat);
+      if (index >= 0 && !await _ephonePositionGroupMessage(view, index)) {
+        view.unreadBoundary = boundary;
+        view.unreadIndex = index;
+        if (view === _ephoneHistoryView) _ephoneSyncRoundNavigation(view.chat);
+        return;
+      }
+      _ephoneSaveGroupReading(view);
+    });
     document.getElementById("reply-round-current-btn")?.addEventListener("click", () => _ephoneJumpReplyRound(false));
     document.getElementById("reply-round-previous-btn")?.addEventListener("click", () => _ephoneJumpReplyRound(true));
     document.getElementById("reply-round-latest-btn")?.addEventListener("click", () => {
       const view = _ephoneHistoryView;
       if (!view) return;
       view.releaseAnchor?.(); view.keepReadingRound = false; view.autoBottom = true; view.readingRoundId = null;
-      _0x3875f9.scrollTop = _0x3875f9.scrollHeight;
+      view.unreadIndex = -1; view.unreadBoundary = null;
       _ephoneSyncRoundNavigation(view.chat);
+      _0x3875f9.scrollTop = _0x3875f9.scrollHeight;
+      _ephoneSaveGroupReading(view);
     });
     document.getElementById("convert-message-narration-btn")?.addEventListener("click", () => _ephoneConvertSelectedMessage("narration"));
     document.getElementById("convert-message-character-btn")?.addEventListener("click", () => _ephoneConvertSelectedMessage("text"));
@@ -65615,6 +65856,13 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     _0x3875f9[_0x274136(0x111e)](_0x274136(0xee2), () => {
       const _0x51cd97 = _0x274136;
       const view = _ephoneHistoryView;
+      if (view?.readingSpace && view.ready && !view.navigating && !view.readingAway && _0x3875f9.clientHeight) {
+        const atEnd = _0x3875f9.scrollHeight - _0x3875f9.scrollTop - _0x3875f9.clientHeight < 3;
+        if (!atEnd) view.keepReadingRound = true;
+        else if (view.unreadIndex == null || view.unreadIndex < 0) view.keepReadingRound = false;
+        clearTimeout(view.saveReadingTimer);
+        view.saveReadingTimer = setTimeout(() => _ephoneSaveGroupReading(view), 250);
+      }
       if (view && !view.navigating && !view.roundSyncPending) {
         if (view.readingRoundId && Math.abs(_0x3875f9.scrollTop - view.roundCursorScrollTop) >= 2) view.readingRoundId = null;
         view.roundSyncPending = true;

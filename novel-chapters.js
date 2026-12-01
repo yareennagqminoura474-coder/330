@@ -87,7 +87,9 @@
         ...(at === index ? positions[Math.min(index, chapters.length - 1)] || { chapterSignature: null, scrollTop: 0, ratio: 0, scrollHeight: 0, bodyOffset: null, bodyHeight: null } : {}),
         updatedAt: Math.max(now, (readingPosition.updatedAt || 0) + 1) } : null;
     }
-    return { ...story, ...(story.readingPosition ? { readingPosition } : {}),
+    const notes = Array.isArray(story.plotNotebook) ? story.plotNotebook.map(note =>
+      note?.kind === "avoid" && index < note.startIndex ? { ...note, startIndex: note.startIndex - 1 } : note) : null;
+    return { ...story, ...(story.readingPosition ? { readingPosition } : {}), ...(notes ? { plotNotebook: notes } : {}),
       ...(story.chapterReadingPositions ? { chapterReadingPositions: positions } : {}), chapters: relink(chapters), lastGeneration, lastUpdated: now };
   }
   return Object.freeze({ count, chooseTitle, edit, remove });
