@@ -44,6 +44,17 @@
     if (!Number.isInteger(index) || index < 0 || !story?.chapters?.[index]) throw new Error("章节已不存在，请重新打开目录。");
     return story.chapters[index];
   }
+  function scenePrefix(content, offset) {
+    if (!Number.isInteger(offset) || offset < 1 || offset > content.length) return "";
+    const before = content.slice(0, offset);
+    const after = content.slice(offset);
+    const closingQuotes = /^[”’」』）)】]+/u;
+    if (/[。！？!?…\r\n][”’」』）)】]*$/u.test(before)) {
+      return (before + (after.match(closingQuotes)?.[0] || "")).trimEnd();
+    }
+    const sentenceEnd = /[。！？!?…]+[”’」』）)】]*|\r?\n/u.exec(after);
+    return (before + (sentenceEnd ? after.slice(0, sentenceEnd.index + sentenceEnd[0].length) : after)).trimEnd();
+  }
   function linkedIndex(story) {
     const last = story.lastGeneration;
     return Number.isInteger(last?.chapterIndex) ? last.chapterIndex : last?.status === "saved" ? story.chapters.length - 1 : -1;
@@ -92,5 +103,5 @@
     return { ...story, ...(story.readingPosition ? { readingPosition } : {}), ...(notes ? { plotNotebook: notes } : {}),
       ...(story.chapterReadingPositions ? { chapterReadingPositions: positions } : {}), chapters: relink(chapters), lastGeneration, lastUpdated: now };
   }
-  return Object.freeze({ count, chooseTitle, edit, remove });
+  return Object.freeze({ count, chooseTitle, edit, remove, scenePrefix });
 });

@@ -208,10 +208,13 @@
     else message = "已保存收到的正文；传输结束不保证故事已写完。";
     return { partial, message, warnings, bodyStatus: parsed.partial ? "incomplete" : parsed.format === "text" ? "unverified" : "closed" };
   }
-  function continuationPrompt(content, target) {
+  function continuationPrompt(content, target, sceneInterruption = false) {
     const received = [...strings(content)].filter(char => !/\s/u.test(char)).length;
     const remaining = Math.max(0, Number(target) - received);
-    return "\n\n# 补完当前未完成章节（不是新的一章）\n以下是本章已经实际收到并保存的正文。保留所有已发生事实，从最后一个字之后继续；若最后一句没写完，先接完这句话。只输出新增的后续正文，不重写、不重复已保存部分，不另开新章。" +
+    const sceneDirection = sceneInterruption
+      ? "末尾是用户替角色说的台词，视为已经说出口。紧接台词写在场人物的真实反应，从新的局面发展下去。"
+      : "";
+    return "\n\n# 补完当前未完成章节（不是新的一章）\n以下是本章已经实际收到并保存的正文。保留所有已发生事实，从最后一个字之后继续；若最后一句没写完，先接完这句话。只输出新增的后续正文，不重写、不重复已保存部分，不另开新章。" + sceneDirection +
       (remaining > 0 ? "整章目标约" + target + "字，已有约" + received + "字，剩余约" + remaining + "字；这是写作目标，不是截断条件，以场景自然收束为准。" : "已有正文已达到字数目标，只需把未完成的句子和当前场景自然收束，不为凑字数增加新情节。") +
       "标题与摘要应覆盖合并后的整章。新增正文仍放在 <novel_content> 内，并在实际写完后输出 </novel_content>。\n\n# 本章已保存的正文（只作衔接依据，禁止重复输出）\n" + content;
   }

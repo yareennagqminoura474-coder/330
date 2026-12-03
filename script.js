@@ -55325,13 +55325,18 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     if (activeReservation) { bar.hidden = true; return; }
     if (completeButton) {
       completeButton.hidden = !incomplete;
-      completeButton.textContent = incomplete?.draft ? "补完重写草稿" : "补完未完章节";
+      completeButton.textContent = incomplete?.chapter.sceneInterruptionPending ? "从插话处续写"
+        : incomplete?.draft ? "补完重写草稿" : "补完未完章节";
       completeButton.title = "只在点击时请求一次所选 API，从已保存正文末尾继续；仍会产生本次请求费用。";
       completeButton.disabled = _0x5576d5.isGenerating || _ephoneChapterBusy(story?.id);
     }
     bar.hidden = !last && !incomplete;
     document.getElementById("gr-last-response-btn").hidden = !last;
-    if (!last && incomplete) { document.getElementById("gr-generation-note").textContent = "末章曾未完整收到，可从已保存正文末尾补完。"; return; }
+    if (!last && incomplete) {
+      document.getElementById("gr-generation-note").textContent = incomplete.chapter.sceneInterruptionPending
+        ? "插话已保存。可以从这句台词继续写。" : "末章曾未完整收到，可从已保存正文末尾补完。";
+      return;
+    }
     if (last?.status === "draft") { document.getElementById("gr-generation-note").textContent = "重写返回未完整，原章已保留。残篇另存为草稿，可从断处补完。"; return; }
     if (last?.chapterEditedAt) { document.getElementById("gr-generation-note").textContent = "章节已手动修改，上次返回保留接口原文。"; return; }
     if (last?.status === "error") {
@@ -55455,7 +55460,8 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       if (_0x53c03a.branchOrigin) {
         const info = document.createElement("small");
         info.className = "gr-branch-origin";
-        info.textContent = "分支自《" + _0x53c03a.branchOrigin.title + "》第 " + _0x53c03a.branchOrigin.chapter + " 章";
+        info.textContent = "分支自《" + _0x53c03a.branchOrigin.title + "》第 " + _0x53c03a.branchOrigin.chapter + " 章"
+          + (_0x53c03a.branchOrigin.scene ? " · 场景插话" : "");
         _0x58fa1d.firstElementChild.append(info);
       }
       if (_0x53c03a.readingPosition && _0x53c03a.chapters.length) {
@@ -55796,16 +55802,16 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     previous.hidden = index === 0;
     previous.onclick = () => _0x5dec3b(story.id, index - 1);
     const following = chapters[index + 1];
-    next.hidden = Boolean(chapters[index]?.generating);
+    next.hidden = Boolean(chapters[index]?.generating || chapters[index]?.sceneInterruptionPending);
     next.textContent = following?.generating ? "查看生成中的下一章" : following ? "下一章" : "续写下一章";
     next.onclick = () => {
       if (following) return _0x5dec3b(story.id, index + 1, following.generating ? { preview: true } : {});
       controls.style.display = "flex";
       document.getElementById("gr-direction-input").focus({ preventScroll: true });
     };
-    controls.style.display = following || chapters[index]?.generating ? "none" : "flex";
+    controls.style.display = following || chapters[index]?.generating || chapters[index]?.sceneInterruptionPending ? "none" : "flex";
     if (reroll) {
-      reroll.hidden = !story.chapters?.length;
+      reroll.hidden = !story.chapters?.length || Boolean(chapters.at(-1)?.sceneInterruptionPending);
       reroll.onclick = _ephoneOpenNovelRewrite;
     }
   }
@@ -55835,6 +55841,16 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     const displayedChapter = visibleChapters[_0x29d7a8];
     document.getElementById("gr-preview-save").disabled = !displayedChapter || displayedChapter.generating;
     document.getElementById("gr-versions").hidden = !displayedChapter || !versionsOf(_0x32ce26, displayedChapter).length;
+    const originalButton = document.getElementById("gr-scene-original");
+    const origin = _0x32ce26.branchOrigin;
+    originalButton.hidden = !origin?.scene;
+    originalButton.onclick = origin?.scene ? async () => {
+      const book = await _0x24f906.grStories.get(origin.id);
+      if (!_ephoneNovelReaderIsCurrent(_0x154236)) return;
+      const index = book?.chapters.findIndex(chapter => chapterKey(chapter) === origin.chapterKey);
+      if (index >= 0) await _0x5dec3b(origin.id, index, { preview: true });
+      else alert("插话来源的章节已删除。");
+    } : null;
     selectedExcerpt = null;
     syncReadingActions(_0x154236);
     document.getElementById("gr-chapter-tools").hidden = !displayedChapter || displayedChapter.generating;
@@ -55930,7 +55946,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
         },
       ));
     (_0x2ba2d0(),
-      window.EPhoneNovelPresentation.render(_0x3a1dd1.querySelector(".gr-chapter-text")),
+      window.EPhoneNovelPresentation.render(_0x3a1dd1.querySelector(".gr-chapter-text"), _0x1a9795.content || ""),
       _0x275208("gr-reader-screen"),
       _ephoneNovelReading.mount(_0x32ce26, _0x29d7a8, { ...options, preview }));
   }
@@ -56213,7 +56229,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       (notebook ? "\n\n" + notebook : "") +
       "\n\n# 本次剧情方向\n" + (direction || "按当前人物动机和未完成情节自然展开。") +
       '\n\n# 章节标题\n写完正文后，围绕本章最重要的冲突、转折、秘密或关系变化，从正文原文中选一句有代表性、有张力、让读者想继续看的角色原话当标题；没有合适对话时选一句关键原文。优先选择有潜台词或悬念、能够代表这一章独特进展的句子，避免普通寒暄、随手挑第一句话、重复人设特点或沿用前章标题；平静章节可以抓住关键情绪变化，不强行制造冲突。吸引力来自真实内容，不夸大、不编造悬念。标题必须能在正文中找到，不另造抽象意象、华丽四字词组或概括性题目，不加第几章编号，不拼接不同句子，不改写原句。\n# 输出格式\n分别使用以下标签输出，不使用JSON字符串，也不需要对正文引号或换行转义：\n<novel_title>从本章正文摘录的一句话</novel_title>\n<novel_content>完整小说正文，保留自然换行</novel_content>\n<novel_summary>给下一章用的精炼接续记录：本章真正新增或改变的事实；初次出现/再次出现的相关人物及彼此已成立的认识和称呼（不能把提及某人当成见过面）；结尾实际的时间、地点、在场者、正在进行的动作和未消退的情绪；已完成与仍待履行的约定、未解决的问题，以及各人新知道或仍不知道的重要信息。记录故事内已有的日期、昼夜或相对时间线索；没有依据时注明时间未定，不把章节编号、实际生成时间当成故事日期，也不把一章视为一天。分四项简记：已发生的变化、已写过的桥段、仍待兑现的线索、章末状态。写明哪个角色做了哪件事、带来了什么后果，以及旧线索是已经兑现、发生变化还是仍未解决。只记与续写有关的内容，不复述整章，也不把计划写成已完成。</novel_summary>\n正文不可省略，不输出详细思维链。';
-    if (hasContinuationText) prompt += window.EPhoneNovelResponse.continuationPrompt(continuation.chapter.content, target);
+    if (hasContinuationText) prompt += window.EPhoneNovelResponse.continuationPrompt(continuation.chapter.content, target, continuation.chapter.sceneInterruptionPending);
     const writingInstruction = hasContinuationText ? "只接写本章已保存正文之后的剩余部分，先接完末尾断句，不重复前文。" : "请写出这一章完整正文。";
     const sourceChars = { ...context.sourceChars, "前文章节": progress.length + (lastRow?.previousText.length || 0), "剧情手账": notebook.length, "作品世界观": (story.settings?.macroWorldView || "").length };
     const totalChars = prompt.length + writingInstruction.length;
@@ -56669,6 +56685,25 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     if (list.some(item => item.content === snapshot.content && item.title === snapshot.title && item.summary === snapshot.summary && item.summaryStale === snapshot.summaryStale && item.generationPartial === snapshot.generationPartial)) return;
     story.chapterVersions = { ...story.chapterVersions, [key]: [...list, snapshot] };
   }
+  async function createNovelBranch(table, storyId, index, expected, title, scene) {
+    return table.db.transaction("rw", table, async () => {
+      const fresh = await table.get(storyId);
+      if (!fresh || JSON.stringify(fresh.chapters[index]) !== JSON.stringify(expected))
+        throw new Error("分支起点已变化，请重新选择。");
+      const chapters = fresh.chapters.slice(0, scene ? index : index + 1).map(chapter => {
+        const { generationReservation, ...saved } = chapter;
+        return saved;
+      });
+      const keys = new Set(chapters.map(chapterKey));
+      if (scene) chapters.push(scene);
+      const plotNotebook = (fresh.plotNotebook || []).filter(note => keys.has(note?.source?.key ?? note?.chapterKey))
+        .map(note => note.kind === "avoid" && note.startIndex > chapters.length ? { ...note, startIndex: chapters.length } : note);
+      const chapterVersions = Object.fromEntries(Object.entries(fresh.chapterVersions || {}).filter(([key]) => keys.has(key)));
+      return table.add({ title, authorId: fresh.authorId, settings: fresh.settings, chapters, plotNotebook, chapterVersions,
+        branchOrigin: { id: storyId, title: fresh.title, chapter: index + 1,
+          ...(scene ? { scene: true, chapterKey: chapterKey(expected) } : {}) }, lastUpdated: Date.now() });
+    });
+  }
   async function openNovelBranch(storyId, index, expected) {
     const table = _0x24f906.grStories;
     const story = await table.get(storyId);
@@ -56695,21 +56730,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       if (submit.disabled || !name) return;
       submit.disabled = true;
       try {
-        const id = await table.db.transaction("rw", table, async () => {
-          const fresh = await table.get(storyId);
-          if (!fresh || JSON.stringify(fresh.chapters[index]) !== JSON.stringify(expected))
-            throw new Error("分支起点已变化，请从目录重新选择。");
-          const chapters = fresh.chapters.slice(0, index + 1).map(chapter => {
-            const { generationReservation, ...saved } = chapter;
-            return saved;
-          });
-          const keys = new Set(chapters.map(chapterKey));
-          const plotNotebook = (fresh.plotNotebook || []).filter(note => keys.has(note?.source?.key ?? note?.chapterKey))
-            .map(note => note.kind === "avoid" && note.startIndex > chapters.length ? { ...note, startIndex: chapters.length } : note);
-          const chapterVersions = Object.fromEntries(Object.entries(fresh.chapterVersions || {}).filter(([key]) => keys.has(key)));
-          return table.add({ title: name, authorId: fresh.authorId, settings: fresh.settings, chapters, plotNotebook, chapterVersions,
-            branchOrigin: { id: storyId, title: fresh.title, chapter: index + 1 }, lastUpdated: Date.now() });
-        });
+        const id = await createNovelBranch(table, storyId, index, expected, name);
         if (form.isConnected && _ephoneNovelReaderIsCurrent(storyId)) {
           localDialog.close();
           await _0x5dec3b(id, index, { preview: false });
@@ -56756,6 +56777,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     document.getElementById("gr-search-return").hidden = !returnPoint;
     document.getElementById("gr-quote-note").hidden = !selectedExcerpt;
     document.getElementById("gr-avoid-excerpt").hidden = !selectedExcerpt;
+    document.getElementById("gr-interrupt-scene").hidden = !selectedExcerpt;
     document.getElementById("gr-reading-actions").hidden = !selectedExcerpt && !returnPoint;
   }
   function readerAnchor() {
@@ -56769,21 +56791,109 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     const before = range.cloneRange();
     before.selectNodeContents(body);
     before.setEnd(range.startContainer, range.startOffset);
-    return { key: chapterKey(JSON.parse(_ephoneNovelReaderChapter.chapter)), quote, offset: before.toString().length };
+    return { key: chapterKey(JSON.parse(_ephoneNovelReaderChapter.chapter)), quote, offset: before.toString().length, range: range.cloneRange() };
   }
   document.addEventListener("selectionchange", () => {
     if (localDialog.open || _ephonePlotNotebook.open || !document.getElementById("gr-reader-screen").classList.contains("active")) return;
     selectedExcerpt = readerAnchor();
     syncReadingActions(_0x5576d5.activeStoryId);
   });
-  for (const [id, kind] of [["gr-quote-note", null], ["gr-avoid-excerpt", "avoid"]]) {
+  for (const [id, action] of [
+    ["gr-quote-note", source => openPlotNotebook(source)],
+    ["gr-avoid-excerpt", source => openPlotNotebook(source, "avoid")],
+    ["gr-interrupt-scene", (_, range) => openSceneInterruption(range)],
+  ]) {
     const button = document.getElementById(id);
     let pressingExcerpt;
     button.onpointerdown = event => { pressingExcerpt = selectedExcerpt; event.preventDefault(); };
+    button.onpointercancel = () => { pressingExcerpt = null; };
     button.onclick = () => {
       const source = pressingExcerpt || selectedExcerpt;
       pressingExcerpt = null;
-      if (source) void openPlotNotebook(source, kind);
+      if (!source) return;
+      const { range, ...excerpt } = source;
+      Promise.resolve(action(excerpt, range)).catch(error => alert(error.message));
+    };
+  }
+  async function openSceneInterruption(range) {
+    const state = _ephoneNovelReaderChapter;
+    const body = readerHost.querySelector(".gr-chapter-text");
+    if (!state || !body?.contains(range.commonAncestorContainer)) return;
+    const { storyId, index } = state;
+    if (_0x5576d5.isGenerating || _ephoneChapterBusy(storyId)) throw new Error("请等当前创作或保存结束后再插话。");
+    const chapter = JSON.parse(state.chapter);
+    const table = _0x24f906.grStories;
+    const core = window.EPhoneNovelChapters;
+    const offset = window.EPhoneNovelPresentation.selectionEnd(body, range, chapter.content);
+    const prefix = core.scenePrefix(chapter.content, offset);
+    if (!prefix) throw new Error("选中的位置无法对应正文，请重新选一句。");
+    const story = await table.get(storyId);
+    if (!story || _ephoneNovelReaderChapter !== state || !_ephoneNovelReaderIsCurrent(storyId)) return;
+    const { people } = await _ephoneNovelCast(story, window.db.spaceProfiles.db, 0);
+    if (_ephoneNovelReaderChapter !== state || !_ephoneNovelReaderIsCurrent(storyId)) return;
+
+    showReaderDialog("在这里插话");
+    const form = document.createElement("form");
+    form.className = "gr-interruption-form";
+    const field = (caption, control) => {
+      const label = document.createElement("label");
+      label.append(caption, control);
+      return label;
+    };
+    const point = document.createElement("blockquote");
+    point.textContent = prefix.length > 180 ? "…" + [...prefix].slice(-180).join("") : prefix;
+    const speaker = document.createElement("select"), custom = document.createElement("input");
+    const line = document.createElement("textarea"), title = document.createElement("input");
+    const status = document.createElement("p"), submit = document.createElement("button");
+    const hint = document.createElement("p");
+    speaker.required = custom.required = line.required = title.required = true;
+    speaker.append(new Option("请选择在场角色", ""));
+    for (const name of new Set(people.map(person => person.name))) speaker.append(new Option(name, name));
+    speaker.append(new Option("手动填写角色", "manual:"));
+    custom.maxLength = 80;
+    const customField = field("角色名", custom);
+    const syncSpeaker = () => {
+      custom.disabled = customField.hidden = speaker.value !== "manual:";
+    };
+    speaker.onchange = syncSpeaker;
+    syncSpeaker();
+    title.value = story.title + "（插话分支）";
+    hint.textContent = "在选中这句之后插入台词。确认后会新建分支并请求一次续写。";
+    status.setAttribute("role", "status");
+    submit.type = "submit";
+    submit.className = "gr-main-btn";
+    submit.textContent = "创建分支并续写";
+    form.append(point, field("替谁插话", speaker), customField, field("说一句", line), field("分支书名", title), hint, submit, status);
+    localBody.append(form);
+    speaker.focus();
+    form.onsubmit = async event => {
+      event.preventDefault();
+      if (submit.disabled || !_ephoneNovelReaderIsCurrent(storyId) || _ephoneNovelReaderChapter !== state) return;
+      if (_0x5576d5.isGenerating || _ephoneChapterBusy(storyId)) {
+        status.textContent = "当前正在创作或保存，请稍后再试。";
+        return;
+      }
+      const name = (custom.disabled ? speaker.value : custom.value).trim();
+      const words = line.value.trim();
+      if (!name || !words || !title.value.trim()) {
+        status.textContent = "请填写角色、台词和分支书名。";
+        return;
+      }
+      const quoted = /^“[\s\S]+”$/u.test(words) ? words : "“" + words + "”";
+      const content = prefix + "\n\n" + name + "说：" + quoted + "\n\n";
+      submit.disabled = true;
+      try {
+        const id = await createNovelBranch(table, storyId, index, chapter, title.value.trim(), {
+          title: core.chooseTitle(content), content, wordCount: core.count(content), summary: "",
+          prevSummary: chapter.prevSummary, timestamp: Date.now(), readingId: crypto.randomUUID(),
+          generationPartial: true, sceneInterruptionPending: true,
+        });
+        if (!form.isConnected || !_ephoneNovelReaderIsCurrent(storyId) || _ephoneNovelReaderChapter !== state) return;
+        localDialog.close();
+        await _0x5dec3b(id, index, { preview: false });
+        if (_ephoneNovelReaderIsCurrent(id)) await _0x10ebb8(false, undefined, true);
+      } catch (error) { status.textContent = error.message; }
+      finally { submit.disabled = false; }
     };
   }
   function excerptRange(body, quote, offset) {

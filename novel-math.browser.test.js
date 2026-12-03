@@ -112,6 +112,17 @@ const { chromium } = require("playwright-core");
       return { partial, highlighted: [...node.querySelectorAll('.gr-dialogue')].map(span => span.textContent).join(''), math: node.querySelectorAll('.katex').length, nested: node.querySelectorAll('.gr-dialogue .gr-dialogue').length, tail: node.textContent.endsWith('"我在听。"') };
     });
     assert.deepEqual(dialogue, { partial: '“还没', highlighted: '“还没讲完  呢。”"我在听。"', math: 1, nested: 0, tail: true });
+    const sceneOffset = await page.evaluate(() => {
+      const node = document.createElement("div");
+      const original = "前文 $x^2$，她问：“你回来了吗？”\r\n他转身离开。";
+      EPhoneNovelPresentation.render(node, original);
+      const words = node.querySelector(".gr-dialogue").firstChild;
+      const range = document.createRange();
+      range.setStart(words, 1);
+      range.setEnd(words, 4);
+      return original.slice(0, EPhoneNovelPresentation.selectionEnd(node, range, original));
+    });
+    assert.equal(sceneOffset, '前文 $x^2$，她问：“你回来');
     const dialogueStream = await page.evaluate(() => {
       const node = document.createElement('div'), reference = document.createElement('div');
       let source = '他说：“还没';

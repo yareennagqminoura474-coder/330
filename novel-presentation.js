@@ -6,6 +6,15 @@
   "use strict";
   const previews = new WeakMap();
   const closingQuotes = { "“": "”", "‘": "’", "「": "」", "『": "』", '"': '"' };
+  const delimiters = [
+    { left: "$$", right: "$$", display: true },
+    { left: "\\[", right: "\\]", display: true },
+    { left: "\\(", right: "\\)", display: false },
+    ...["equation", "equation*", "align", "align*", "gather", "gather*", "alignat", "alignat*"].map(name => (
+      { left: "\\begin{" + name + "}", right: "\\end{" + name + "}", display: true }
+    )),
+    { left: "$", right: "$", display: false }
+  ];
   const symbols = { in: "∈", notin: "∉", ni: "∋", subset: "⊂", subseteq: "⊆", supset: "⊃", supseteq: "⊇", cup: "∪", cap: "∩", emptyset: "∅", varnothing: "∅", forall: "∀", exists: "∃", nexists: "∄", le: "≤", leq: "≤", ge: "≥", geq: "≥", ne: "≠", neq: "≠", approx: "≈", equiv: "≡", times: "×", div: "÷", cdot: "·", pm: "±", mp: "∓", infinity: "∞", infty: "∞", to: "→", rightarrow: "→", leftarrow: "←", Rightarrow: "⇒", Leftarrow: "⇐", Leftrightarrow: "⇔", leftrightarrow: "↔", land: "∧", lor: "∨", neg: "¬", angle: "∠", perpendicular: "⊥", perp: "⊥", parallel: "∥", alpha: "α", beta: "β", gamma: "γ", delta: "δ", theta: "θ", lambda: "λ", mu: "μ", pi: "π", sigma: "σ", phi: "φ", omega: "ω", Delta: "Δ", Sigma: "Σ", Omega: "Ω" };
   function displayText(value) {
     return String(value ?? "").replace(/\\\(([\s\S]*?)\\\)|\\\[([\s\S]*?)\\\]|(?<!\\)\$\$([\s\S]*?)\$\$|(?<!\\)\$([^$\n]+)\$/g, (whole, a, b, c, d) => {
@@ -54,13 +63,7 @@
     previews.delete(element);
     if (value !== undefined) element.textContent = String(value ?? "");
     if (root?.renderMathInElement && root?.katex) root.renderMathInElement(element, {
-      delimiters: [
-        { left: "$$", right: "$$", display: true },
-        { left: "\\[", right: "\\]", display: true },
-        { left: "\\(", right: "\\)", display: false },
-        ...["equation", "equation*", "align", "align*", "gather", "gather*", "alignat", "alignat*"].map((name) => ({ left: "\\begin{" + name + "}", right: "\\end{" + name + "}", display: true })),
-        { left: "$", right: "$", display: false }
-      ],
+      delimiters,
       ignoredClasses: ["katex"],
       throwOnError: true, trust: false, strict: "ignore", output: "htmlAndMathml", maxExpand: 1000,
       preProcess: (math) => {
@@ -114,5 +117,35 @@
       render(element, value);
     }
   }
-  return Object.freeze({ displayText, render, renderStream });
+  function selectionEnd(element, selected, source) {
+    const prefix = selected.cloneRange();
+    const ending = selected.endContainer;
+    const math = (ending.parentElement?.closest(".katex-display") ||
+      ending.parentElement?.closest(".katex"));
+    if (math && element.contains(math)) prefix.setEndAfter(math);
+    prefix.setStart(element, 0);
+    let offset = 0;
+    function read(node) {
+      if (node.nodeType === 3) {
+        if (!source.startsWith(node.data, offset)) return false;
+        offset += node.length;
+        return true;
+      }
+      if (node.matches?.(".katex")) {
+        const tex = node.querySelector("annotation")?.textContent;
+        if (!tex) return false;
+        // Environments appear verbatim inside the annotation. Other formulas
+        // have their delimiters removed by KaTeX before rendering.
+        const candidates = delimiters.map(({ left, right }) => tex.startsWith(left) && tex.endsWith(right)
+          && left.startsWith("\\begin{") ? tex : left + tex + right);
+        const raw = candidates.find(candidate => source.startsWith(candidate, offset));
+        if (!raw) return false;
+        offset += raw.length;
+        return true;
+      }
+      return Array.from(node.childNodes).every(read);
+    }
+    return read(prefix.cloneContents()) ? offset : null;
+  }
+  return Object.freeze({ displayText, render, renderStream, selectionEnd });
 });

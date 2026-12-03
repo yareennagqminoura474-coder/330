@@ -132,6 +132,7 @@ const { chromium } = require("playwright-core"), core = require("./novel-chapter
       window.getSelection().removeAllRanges(); window.getSelection().addRange(range);
     });
     await page.locator("#gr-avoid-excerpt").click();
+    await page.waitForSelector("#gr-notebook[open]");
     assert.equal(await page.locator("#gr-notebook-kind").inputValue(), "avoid");
     assert.match(await page.locator("#gr-notebook-text").inputValue(), /这回让我把话说完/);
     await page.locator("#gr-notebook-text").fill("反复打断同一句对白");
@@ -187,13 +188,54 @@ const { chromium } = require("playwright-core"), core = require("./novel-chapter
     await page.evaluate(() => window.openGreenRiverScreen());
     await page.locator("#gr-book-list .gr-book-card").filter({has: page.getByText("章节管理", {exact: true})}).click();
     await page.waitForFunction(() => document.getElementById("gr-book-name-display").textContent === "章节管理");
+    await catalog();
+    await page.locator(".gr-sidebar-item").nth(2).click();
+    await page.evaluate(() => {
+      const dialogue = document.querySelector("#gr-reader-content .gr-chapter-text .gr-dialogue").firstChild;
+      const range = document.createRange();
+      range.setStart(dialogue, 1);
+      range.setEnd(dialogue, 3);
+      window.getSelection().removeAllRanges();
+      window.getSelection().addRange(range);
+    });
+    await page.locator("#gr-interrupt-scene").click();
+    await page.waitForSelector("#gr-local-reader-dialog[open] .gr-interruption-form");
+    assert.match(await page.locator(".gr-interruption-form blockquote").textContent(), /这回让我把话说完。”$/);
+    assert.equal(calls.length, 4, "opening an interruption is free");
+    const originalChapters = (await story()).chapters;
+    await page.getByLabel("替谁插话").selectOption("林澈");
+    await page.getByLabel("说一句").fill("你怎么知道门外有人？");
+    await page.getByLabel("分支书名").fill("如果当时开口");
+    await page.getByRole("button", {name:"创建分支并续写"}).click();
+    await until(() => !!pending, "interruption did not request a continuation");
+    assert.equal(calls.length, 5);
+    const alternate = (await page.evaluate(() => window.db.grStories.toArray())).find(book => book.title === "如果当时开口");
+    const prefix = '林澈停下来，回头说：“这回让我把话说完。”\n\n林澈说：“你怎么知道门外有人？”\n\n';
+    assert.deepEqual(alternate.chapters.slice(0, 2), originalChapters.slice(0, 2));
+    assert.equal(alternate.chapters[2].content, prefix);
+    assert.equal(alternate.chapters[2].summary, "");
+    assert.equal(alternate.branchOrigin.scene, true);
+    const interruptionPrompt = calls.at(-1).messages[0].content;
+    assert.ok(interruptionPrompt.includes(prefix));
+    assert.match(interruptionPrompt, /紧接台词写在场人物的真实反应/);
+    assert.doesNotMatch(interruptionPrompt, /脚步声|清晨到了|他们决定把话说清楚/);
+    const reaction = "门边的人迟了一拍，才把手从门把上移开。";
+    await pending.fulfill({ contentType: "application/json", body: JSON.stringify({ choices: [{ message: {
+      content: "<novel_content>" + reaction + "</novel_content><novel_summary>有人松开门把。</novel_summary>"
+    }, finish_reason: "stop" }] }) });
+    pending = null;
+    await until(async () => (await page.evaluate(id => window.db.grStories.get(id), alternate.id)).chapters[2].content === prefix + reaction, "scene response was not appended to the interruption");
+    assert.deepEqual((await story()).chapters, originalChapters);
+    await page.locator("#gr-scene-original:enabled").click();
+    await page.waitForFunction(() => document.getElementById("gr-book-name-display").textContent === "章节管理");
+    assert.match(await page.locator("#gr-reader-content .gr-chapter-text").textContent(), /脚步声/);
     await page.context().setOffline(true);
     while ((await story()).chapters.length) {
       await catalog(); await page.locator(".gr-catalog-delete").last().click(); await page.waitForSelector("#gr-chapter-delete-modal.visible"); await page.locator("#gr-delete-chapter-confirm").click(); await page.waitForSelector("#gr-chapter-delete-modal.visible", { state: "hidden" });
     }
     assert.equal((await story()).lastGeneration, null); assert.equal(await page.locator("#gr-chapter-tools").isVisible(), false);
     assert.equal(await page.locator(".gr-sidebar-item").count(), 0); assert.match(await page.locator("#gr-reader-content").textContent(), /故事尚未开始/);
-    assert.equal(calls.length, 4); assert.deepEqual(errors, []); assert.deepEqual(alerts, []);
+    assert.equal(calls.length, 5); assert.deepEqual(errors, []); assert.deepEqual(alerts, []);
     console.log("PASS: mobile chapter editing/deletion/count persistence, literal safe prose, local title extraction, stale-summary exclusion, actual generated title validation, busy/conflict guards, retained later chapters and offline empty-book deletion without extra API calls");
   } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

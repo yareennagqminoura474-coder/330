@@ -33,4 +33,9 @@ assert.equal(core.remove({ chapters: [book.chapters[0]] }, 0).chapters.length, 0
 assert.throws(() => core.edit(book, 0, { content: " \n " }), /正文不能为空/);
 assert.throws(() => core.remove(book, 9), /章节已不存在/);
 assert.equal(JSON.stringify(book), before, "editing and deletion leave the source snapshot and unrelated settings untouched");
+const scene = '他问：“回来了吗？”\r\n她转过身。';
+assert.equal(core.scenePrefix(scene, scene.indexOf("来")), '他问：“回来了吗？”');
+assert.equal(core.scenePrefix(scene, scene.indexOf("”")), '他问：“回来了吗？”');
+assert.equal(core.scenePrefix(scene, scene.indexOf("”") + 1), '他问：“回来了吗？”');
+assert.equal(core.scenePrefix(scene, null), "");
 console.log("PASS: Unicode body counts, verbatim dialogue/key-line titles, immutable chapter edits/deletion, stale summary handling, recap linkage and original API diagnostics");
