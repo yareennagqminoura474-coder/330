@@ -39,7 +39,9 @@ const { chromium } = require("playwright-core"), core = require("./novel-chapter
     const story = () => page.evaluate(id => window.db.grStories.get(id), id);
     const open = async () => { await page.evaluate(() => window.openGreenRiverScreen()); await page.locator("#gr-book-list .gr-book-card").filter({ hasText: "章节管理" }).click(); await page.waitForSelector("#gr-reader-screen.active"); };
     const catalog = async () => { await page.evaluate(() => window.openChapterList()); await page.waitForSelector("#gr-chapter-sidebar.visible"); };
-    await ready(); await open(); await catalog();
+    await ready(); await open();
+    assert.equal(await page.locator("#gr-direction-input").inputValue(), "");
+    await catalog();
     assert.deepEqual(await page.locator(".gr-catalog-count").allTextContents(), seed.map(ch => core.count(ch.content).toLocaleString() + " 字"));
     await page.locator(".gr-catalog-edit").first().click(); await page.waitForSelector("#gr-chapter-edit-modal.visible");
     const edited = 'EDITED_FIRST_BODY_ONLY。\n林澈说：“先把门关上，我们再慢慢说。”\n<img src=x onerror="window.__chapterInjected=true">';
@@ -54,11 +56,13 @@ const { chromium } = require("playwright-core"), core = require("./novel-chapter
     assert.equal(await page.locator("#gr-reader-content img").count(), 0); assert.equal(await page.evaluate(() => !!window.__chapterInjected), false);
     assert.equal(calls.length, 0, "editing, counting and extracting a title do not use an API");
     await catalog(); await page.locator(".gr-sidebar-item").last().click(); await page.locator("#gr-next-chapter-btn").click();
+    await page.locator("#gr-direction-input").fill("留下钥匙再走");
     await page.locator("#gr-generate-btn").click(); await until(() => !!pending, "generation not sent");
     await catalog(); assert.equal(await page.locator(".gr-catalog-edit").first().isDisabled(), true); assert.equal(await page.locator(".gr-catalog-delete").first().isDisabled(), true);
     const prompt = JSON.stringify(calls[0]); assert.match(prompt, /EDITED_FIRST_BODY_ONLY/); assert.doesNotMatch(prompt, /STALE_FIRST_SUMMARY|ORIGINAL_FIRST_BODY/);
     await pending.fulfill({ contentType: "application/json", body: JSON.stringify({ choices: [{ message: { content: '<novel_title>虚构的浮世辉光</novel_title><novel_content>' + generated + '</novel_content><novel_summary>他们决定把话说清楚。</novel_summary>' }, finish_reason: "stop" }] }) }); pending = null;
     await until(async () => (await story()).chapters.length === 4 && !await page.locator("#gr-generate-btn").isDisabled(), "generation not committed");
+    assert.equal(await page.locator("#gr-direction-input").inputValue(), "留下钥匙再走");
     assert.equal((await story()).chapters.at(-1).title, "这回让我把话说完。"); assert.equal((await story()).chapters.at(-1).wordCount, core.count(generated));
     await page.evaluate(() => window.closeChapterList()); await catalog();
     await page.locator(".gr-sidebar-item").first().click();
@@ -74,7 +78,9 @@ const { chromium } = require("playwright-core"), core = require("./novel-chapter
     assert.deepEqual((await story()).chapters.map(ch => ch.content), [edited, seed[2].content, generated]);
     assert.equal((await story()).lastGeneration.chapterIndex, 2); assert.equal(await page.locator(".gr-sidebar-item").count(), 3);
     await page.screenshot({ path: path.join(require("node:os").tmpdir(), "ephone-novel-chapter-catalog-mobile.png") });
-    await ready(); await open(); await catalog();
+    await ready(); await open();
+    assert.equal(await page.locator("#gr-direction-input").inputValue(), "留下钥匙再走");
+    await catalog();
     assert.deepEqual(await page.locator(".gr-catalog-count").allTextContents(), [edited, seed[2].content, generated].map(body => core.count(body).toLocaleString() + " 字"));
     await page.locator(".gr-catalog-edit").first().click(); await page.waitForSelector("#gr-chapter-edit-modal.visible");
     await page.evaluate(async id => { const book = await window.db.grStories.get(id); book.chapters[0].title = "另一个页面已修改"; await window.db.grStories.put(book); }, id);
@@ -131,6 +137,14 @@ const { chromium } = require("playwright-core"), core = require("./novel-chapter
       range.selectNodeContents(document.querySelector("#gr-reader-content .gr-chapter-text .gr-dialogue"));
       window.getSelection().removeAllRanges(); window.getSelection().addRange(range);
     });
+    await page.locator("#gr-mark-syntax").click();
+    await page.waitForFunction(() => [...(CSS.highlights.get("gr-syntax-lines") || [])].some(range => range.toString().includes("这回让我")));
+    assert.equal((await story()).plotNotebook.filter(note => note.kind === "syntax").length, 1);
+    await page.evaluate(() => {
+      const range = document.createRange();
+      range.selectNodeContents(document.querySelector(".gr-dialogue"));
+      window.getSelection().removeAllRanges(); window.getSelection().addRange(range);
+    });
     await page.locator("#gr-avoid-excerpt").click();
     await page.waitForSelector("#gr-notebook[open]");
     assert.equal(await page.locator("#gr-notebook-kind").inputValue(), "avoid");
@@ -151,6 +165,7 @@ const { chromium } = require("playwright-core"), core = require("./novel-chapter
     await until(() => !!pending, "continuation not sent");
     assert.equal(calls.at(-1).messages.reduce((sum, message) => sum + message.content.length, 0), previewSize);
     assert.ok(!calls.at(-1).messages[0].content.includes("# 上一章完整正文"));
+    assert.match(JSON.stringify(calls.at(-1)), /本作品少用的句式.*这回让我把话说完/);
     const restoredPrompt = JSON.stringify(calls.at(-1));
     assert.ok(restoredPrompt.includes("这回让我把话说完"));
     assert.ok(!restoredPrompt.includes(rewritten));
@@ -189,9 +204,11 @@ const { chromium } = require("playwright-core"), core = require("./novel-chapter
     await page.locator("#gr-book-list .gr-book-card").filter({has: page.getByText("章节管理", {exact: true})}).click();
     await page.waitForFunction(() => document.getElementById("gr-book-name-display").textContent === "章节管理");
     await catalog();
+    const previousBody = await page.locator(".gr-chapter-text").elementHandle();
     await page.locator(".gr-sidebar-item").nth(2).click();
+    await page.waitForFunction(node => !node.isConnected, previousBody);
     await page.evaluate(() => {
-      const dialogue = document.querySelector("#gr-reader-content .gr-chapter-text .gr-dialogue").firstChild;
+      const dialogue = document.createTreeWalker(document.querySelector("#gr-reader-content .gr-chapter-text .gr-dialogue"), NodeFilter.SHOW_TEXT).nextNode();
       const range = document.createRange();
       range.setStart(dialogue, 1);
       range.setEnd(dialogue, 3);

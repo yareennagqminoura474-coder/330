@@ -209,11 +209,11 @@
       "\n把本章起点和结尾对照，至少留下一个具体变化：有人实际完成了一件事、做了有后果的选择、得知了新信息，或关系因此改变。兑现前文留下的后果可以很平静。重复同一套起因、争执、安抚和收场，即使换地点、台词或人物也不算新进展。用户指定回访旧事时，按指定方向写，呈现新的视角、信息或后果。";
   }
   const notebookKinds = Object.freeze({
-    character: "人物近况", done: "已写过", open: "未完线索", hold: "暂缓", next: "下次想看", avoid: "近期少写的桥段"
+    character: "人物近况", done: "已写过", open: "未完线索", hold: "暂缓", next: "下次想看", avoid: "近期少写的桥段", syntax: "划线少用的句式"
   });
   function notebookContext(notes, people = [], targetIndex) {
     const valid = list(notes).filter(note => typeof note?.id === "string" && Object.hasOwn(notebookKinds, note.kind) && text(note.text).trim()).reverse();
-    const recent = valid.filter(note => note.kind !== "avoid");
+    const recent = valid.filter(note => note.kind !== "avoid" && note.kind !== "syntax");
     const names = new Map(people.map(person => [person.key, person.name]));
     const priority = recent.filter(note => Array.isArray(note.knownBy) || note.kind === "hold" || note.kind === "next");
     const entries = [], included = new Set();
@@ -235,11 +235,19 @@
     const avoid = valid.filter(note => note.kind === "avoid" && Number.isInteger(note.startIndex) &&
       note.startIndex >= 0 && targetIndex >= note.startIndex && targetIndex < note.startIndex + 3);
     for (const note of avoid) included.add(note.id);
+    const examples = new Set();
+    for (const note of valid.filter(note => note.kind === "syntax")) {
+      const example = note.text.trim().replace(/\s+/gu, " ");
+      examples.add(example);
+      included.add(note.id);
+    }
+    const syntaxText = examples.size ? "# 本作品少用的句式\n读者划出了反复出现的表达。辨认下面例句的句子结构、起句和转折节奏，在续写和重写时降低同类句型的频率，换用自然的表达。仅换同义词仍算重复。例句仅作语言样本，保留剧情事实和人物性格。\n" +
+      [...examples].map(example => "- " + JSON.stringify(example)).join("\n") : "";
     const avoidText = avoid.length ? "# 本章少写的桥段\n以下是作者标记的重复情节。保留人物性格，换一种行动、冲突或结果推进故事；如果本次剧情方向明确指定重访其中一件事，以作者本次指示为准。\n" +
       avoid.map(note => "- " + note.text.trim().replace(/\s+/gu, " ")).join("\n") : "";
     return {
       included,
-      text: [entries.length ? "# 作者的剧情手账\n人物近况供衔接。已写过的桥段按已发生处理。暂缓的线索先留着，未完线索择机推进；下次想看是后续偏好，若与本次明确指定的方向冲突，以本次方向为准。\n" + (hasRestrictions ? "限定知情范围的事实只允许已列角色在自然语境中提及。其他角色在剧情中获得信息前不可凭空知情；获得信息后可依剧情反应。\n" : "") + entries.join("\n") : "", avoidText].filter(Boolean).join("\n\n")
+      text: [entries.length ? "# 作者的剧情手账\n人物近况供衔接。已写过的桥段按已发生处理。暂缓的线索先留着，未完线索择机推进；下次想看是后续偏好，若与本次明确指定的方向冲突，以本次方向为准。\n" + (hasRestrictions ? "限定知情范围的事实只允许已列角色在自然语境中提及。其他角色在剧情中获得信息前不可凭空知情；获得信息后可依剧情反应。\n" : "") + entries.join("\n") : "", avoidText, syntaxText].filter(Boolean).join("\n\n")
     };
   }
   return Object.freeze({ build, continuity, recap, chapterInputs, progression, notebookKinds, notebookContext });

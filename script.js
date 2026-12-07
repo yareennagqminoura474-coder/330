@@ -54956,14 +54956,15 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
   }
   function syncPlotNoteKind() {
     const avoiding = _ephonePlotNoteKind.value === "avoid";
-    noteKnowledge.hidden = avoiding;
+    const syntax = _ephonePlotNoteKind.value === "syntax";
+    noteKnowledge.hidden = avoiding || syntax;
     const hint = document.getElementById("gr-avoid-hint");
-    hint.hidden = !avoiding;
+    hint.hidden = !avoiding && !syntax;
     const edit = _ephonePlotNoteSession?.edit;
-    hint.textContent = edit?.kind === "avoid"
+    hint.textContent = syntax ? "本书续写和重写时会少用这些句式。删除记录即可取消划线。" : edit?.kind === "avoid"
       ? "修改内容会保留原来的三章范围。"
       : "可用原文，也可概括成一句话。保存后对接下来三章生效。";
-    if (avoiding) _ephonePlotNoteText.removeAttribute("maxlength");
+    if (avoiding || syntax) _ephonePlotNoteText.removeAttribute("maxlength");
     else _ephonePlotNoteText.maxLength = 180;
   }
   _ephonePlotNoteKind.addEventListener("change", syncPlotNoteKind);
@@ -55072,6 +55073,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       if (changes || session.edit?.id === expected?.id) _ephoneEditPlotNote();
       _ephonePlotNoteStatus.textContent = changes ? "已保存" : "已删除";
       _ephoneRenderPlotNotes(story);
+      if (_ephoneNovelReaderIsCurrent(story.id)) renderSyntaxLines(story);
     } catch (error) {
       if (_ephonePlotNoteSession === session) _ephonePlotNoteStatus.textContent = error.message;
     } finally {
@@ -55128,7 +55130,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     if (!text) { _ephonePlotNoteStatus.textContent = "请先填写手账内容。"; return; }
     const kind = _ephonePlotNoteKind.value;
     const knownBy = [...notePeople.querySelectorAll("input:checked")].map(input => ({ key: input.value, name: input.dataset.name }));
-    if (Object.hasOwn(_ephonePlotNoteKinds, kind)) void _ephoneSavePlotNote(_ephonePlotNoteSession?.edit, { kind, text, ...(kind !== "avoid" && noteRestricted.checked ? { knownBy } : {}) });
+    if (Object.hasOwn(_ephonePlotNoteKinds, kind)) void _ephoneSavePlotNote(_ephonePlotNoteSession?.edit, { kind, text, ...(kind !== "avoid" && kind !== "syntax" && noteRestricted.checked ? { knownBy } : {}) });
   });
   const _ephoneNovelDirectionCards = document.getElementById("gr-direction-cards");
   _ephoneNovelDirectionCards.addEventListener("click", event => {
@@ -55136,6 +55138,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     if (!card) return;
     const input = document.getElementById("gr-direction-input"), direction = input.value.trim(), addition = card.dataset.direction;
     if (!direction.includes(addition)) input.value = direction ? direction + " " + addition : addition;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
     _ephoneNovelDirectionCards.open = false;
     _ephoneNovelDirectionCards.querySelector("summary").focus({ preventScroll: true });
   });
@@ -55248,11 +55251,20 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     finally { button.disabled = false; }
   });
   let _ephoneNovelRewriteStory = null;
-  function _ephoneOpenNovelRewrite() {
+  async function _ephoneOpenNovelRewrite() {
     if (_0x5576d5.isGenerating) return;
     _ephoneNovelRewriteStory = _0x5576d5.activeStoryId;
-    document.getElementById("gr-rewrite-description").value = "";
-    document.getElementById("gr-rewrite-described").disabled = true;
+    const storyId = _ephoneNovelRewriteStory;
+    const story = await _0x24f906.grStories.get(storyId);
+    if (!story || !_ephoneNovelReaderIsCurrent(storyId) || _0x5576d5.isGenerating) return;
+    const chapter = story.chapters.at(-1);
+    if (!chapter) return;
+    const input = document.getElementById("gr-rewrite-description");
+    input.dataset.chapter = chapterKey(chapter);
+    input.dataset.base = chapter.generationDirection || "";
+    const draft = story.rewriteDraft;
+    input.value = draft?.key === input.dataset.chapter && draft.base === input.dataset.base ? draft.text : input.dataset.base;
+    document.getElementById("gr-rewrite-described").disabled = !input.value.trim();
     document.getElementById("gr-rewrite-modal").classList.add("visible");
   }
   function _ephoneSubmitNovelRewrite(described) {
@@ -55265,7 +55277,18 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
   document.getElementById("gr-rewrite-direct")?.addEventListener("click", () => _ephoneSubmitNovelRewrite(false));
   document.getElementById("gr-rewrite-described")?.addEventListener("click", () => _ephoneSubmitNovelRewrite(true));
   document.getElementById("gr-rewrite-cancel")?.addEventListener("click", () => document.getElementById("gr-rewrite-modal").classList.remove("visible"));
-  document.getElementById("gr-rewrite-description")?.addEventListener("input", (event) => { document.getElementById("gr-rewrite-described").disabled = !event.target.value.trim(); });
+  function saveDirectionDraft(id, changes) {
+    _0x24f906.grStories.update(id, changes).catch(error => alert("剧情方向草稿未能保存：" + error.message));
+  }
+  document.addEventListener("input", event => {
+    const field = event.target;
+    if (field.id === "gr-direction-input" && _ephoneNovelReaderIsCurrent(_0x5576d5.activeStoryId))
+      saveDirectionDraft(_0x5576d5.activeStoryId, { directionDraft: field.value });
+    if (field.id === "gr-rewrite-description" && _ephoneNovelRewriteStory === _0x5576d5.activeStoryId) {
+      document.getElementById("gr-rewrite-described").disabled = !field.value.trim();
+      saveDirectionDraft(_ephoneNovelRewriteStory, { rewriteDraft: { key: field.dataset.chapter, base: field.dataset.base, text: field.value } });
+    }
+  });
   const _ephoneNovelUserPause = new DOMException("已停止生成", "AbortError");
   document.getElementById("gr-stop-generation-btn")?.addEventListener("click", () => {
     _0x5576d5.controller?.abort(_ephoneNovelUserPause);
@@ -55826,6 +55849,11 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       await _0x24f906[_0x46aac4(0xdca)][_0x46aac4(0x7eb)](_0x154236);
     if (!_0x32ce26 || request !== _ephoneNovelReaderRequest) return;
     _ephoneNovelReaderRendered = request;
+    const directionInput = document.getElementById("gr-direction-input");
+    if (directionInput && directionInput.dataset.book !== String(_0x154236)) {
+      directionInput.dataset.book = String(_0x154236);
+      directionInput.value = _0x32ce26.directionDraft ?? _0x32ce26.chapters?.at(-1)?.generationDirection ?? "";
+    }
     const preview = options.preview ?? (_0x29d7a8 !== undefined && previewStoryId === _0x154236);
     if (options.preview === false) returnPoint = null;
     if (previewStoryId !== null && (!preview || previewStoryId !== _0x154236)) _ephoneNovelReading.clearPreview();
@@ -55947,6 +55975,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       ));
     (_0x2ba2d0(),
       window.EPhoneNovelPresentation.render(_0x3a1dd1.querySelector(".gr-chapter-text"), _0x1a9795.content || ""),
+      renderSyntaxLines(_0x32ce26),
       _0x275208("gr-reader-screen"),
       _ephoneNovelReading.mount(_0x32ce26, _0x29d7a8, { ...options, preview }));
   }
@@ -56551,9 +56580,6 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       });
       finishedChapterIndex = chapters.length;
       _0x5576d5.previewActive = false;
-      if (_ephoneNovelReaderIsCurrent(storyId)) {
-        const input = document.getElementById("gr-direction-input"); if (!rewrite && input?.value.trim() === direction) input.value = "";
-      }
     } catch (error) {
       const stopped = error.name === "AbortError" || controller.signal.aborted && error.code === "NOVEL_CONTENT_MISSING";
       historyError = error;
@@ -56776,6 +56802,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     if (returnPoint?.id !== id) returnPoint = null;
     document.getElementById("gr-search-return").hidden = !returnPoint;
     document.getElementById("gr-quote-note").hidden = !selectedExcerpt;
+    document.getElementById("gr-mark-syntax").hidden = !selectedExcerpt;
     document.getElementById("gr-avoid-excerpt").hidden = !selectedExcerpt;
     document.getElementById("gr-interrupt-scene").hidden = !selectedExcerpt;
     document.getElementById("gr-reading-actions").hidden = !selectedExcerpt && !returnPoint;
@@ -56799,6 +56826,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     syncReadingActions(_0x5576d5.activeStoryId);
   });
   for (const [id, action] of [
+    ["gr-mark-syntax", markSyntax],
     ["gr-quote-note", source => openPlotNotebook(source)],
     ["gr-avoid-excerpt", source => openPlotNotebook(source, "avoid")],
     ["gr-interrupt-scene", (_, range) => openSceneInterruption(range)],
@@ -56814,6 +56842,64 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       const { range, ...excerpt } = source;
       Promise.resolve(action(excerpt, range)).catch(error => alert(error.message));
     };
+  }
+  async function markSyntax(source, range) {
+    const state = _ephoneNovelReaderChapter;
+    const body = readerHost.querySelector(".gr-chapter-text");
+    if (!state || !body?.contains(range.commonAncestorContainer)) return;
+    const table = _0x24f906.grStories;
+    const story = await table.db.transaction("rw", table, async () => {
+      const book = await table.get(state.storyId);
+      if (JSON.stringify(book?.chapters[state.index]) !== state.chapter) throw new Error("章节内容已更新，请重新选文。");
+      const notes = book.plotNotebook || [];
+      const exists = notes.some(n => n.kind === "syntax" && n.source?.key === source.key &&
+        n.source.offset === source.offset && n.source.quote === source.quote);
+      if (!exists) {
+        book.plotNotebook = [...notes, { id: crypto.randomUUID(), kind: "syntax", text: source.quote, source }];
+        await table.update(book.id, { plotNotebook: book.plotNotebook });
+      }
+      return book;
+    });
+    if (_ephoneNovelReaderChapter !== state || !_ephoneNovelReaderIsCurrent(state.storyId)) return;
+    window.getSelection()?.removeAllRanges();
+    renderSyntaxLines(story);
+    selectedExcerpt = null;
+    syncReadingActions(story.id);
+  }
+  function renderSyntaxLines(story) {
+    const body = readerHost.querySelector(".gr-chapter-text");
+    if (!body || !_ephoneNovelReaderChapter) return;
+    for (const line of body.querySelectorAll("u.gr-syntax-underline")) line.replaceWith(...line.childNodes);
+    const key = chapterKey(story.chapters[_ephoneNovelReaderChapter.index]);
+    const notes = (story.plotNotebook || []).filter(note => note.kind === "syntax" && note.source?.key === key);
+    if (window.CSS?.highlights && window.Highlight) {
+      const ranges = notes.map(({ source }) => excerptRange(body, source.quote, source.offset)).filter(Boolean);
+      CSS.highlights.set("gr-syntax-lines", new Highlight(...ranges));
+      return;
+    }
+    // Wrap individual text nodes so selections spanning styled dialogue retain their markup.
+    for (const { source } of notes) {
+      const range = excerptRange(body, source.quote, source.offset);
+      if (!range) continue;
+      const walker = document.createTreeWalker(range.commonAncestorContainer.nodeType === Node.TEXT_NODE
+        ? range.commonAncestorContainer.parentNode : range.commonAncestorContainer, NodeFilter.SHOW_TEXT);
+      const parts = [];
+      while (walker.nextNode()) {
+        const node = walker.currentNode;
+        if (!range.intersectsNode(node) || node.parentElement.closest("u.gr-syntax-underline, .katex")) continue;
+        const start = node === range.startContainer ? range.startOffset : 0;
+        const end = node === range.endContainer ? range.endOffset : node.length;
+        if (end > start) parts.push({ node, start, end });
+      }
+      for (const { node, start, end } of parts) {
+        if (end < node.length) node.splitText(end);
+        const marked = start ? node.splitText(start) : node;
+        const line = document.createElement("u");
+        line.className = "gr-syntax-underline";
+        marked.replaceWith(line);
+        line.append(marked);
+      }
+    }
   }
   async function openSceneInterruption(range) {
     const state = _ephoneNovelReaderChapter;
