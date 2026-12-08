@@ -357,23 +357,28 @@ const { chromium } = require("playwright-core");
     assert.match(calls.at(-1).prompt, /他拿出了一本刚刚/);
     assert.equal(await page.locator("#gr-complete-chapter-btn").isVisible(), false);
     completionText = "";
-    // A partial reroll must keep the complete original. Its draft survives a
-    // failed manual completion and reload, then replaces the original once.
+    // A partial rewrite replaces the chapter and archives the original.
     shortSse = true; const originalComplete = shortStory.chapters;
     await page.locator("#gr-reroll-btn").click(); await page.locator("#gr-rewrite-direct").click();
-    await page.waitForFunction(async () => (await window.db.grStories.toArray())[0].lastGeneration?.status === "draft"); await settle();
+    await finish(JSON.stringify(originalComplete), true, dialogs.length);
     shortSse = false;
-    assert.deepEqual((await stories())[0].chapters, originalComplete);
-    assert.match(await page.locator("#gr-generation-note").textContent(), /原章已保留/);
+    const replaced = (await stories())[0];
+    assert.equal(replaced.lastGeneration.status, "saved");
+    assert.deepEqual(replaced.chapters.slice(0, -1), originalComplete.slice(0, -1));
+    assert.equal(replaced.chapters.length, originalComplete.length);
+    assert.equal(replaced.chapters.at(-1).content, "他拿出了一本刚刚");
+    assert.equal(replaced.chapters.at(-1).generationPartial, true);
+    assert.ok(Object.values(replaced.chapterVersions).flat().some(version => version.content === originalComplete.at(-1).content));
+    assert.match(await page.locator("#gr-generation-note").textContent(), /本章已替换/);
     failPrimary = true; const beforeFailedComplete = dialogs.length;
     await page.locator("#gr-complete-chapter-btn").click();
-    await finish(JSON.stringify(originalComplete), false, beforeFailedComplete); failPrimary = false;
-    assert.deepEqual((await stories())[0].chapters, originalComplete);
+    await finish(JSON.stringify(replaced.chapters), false, beforeFailedComplete); failPrimary = false;
+    assert.deepEqual((await stories())[0].chapters, replaced.chapters);
     await ready(); await openBook();
-    assert.equal(await page.locator("#gr-complete-chapter-btn").textContent(), "补完重写草稿");
+    assert.equal(await page.locator("#gr-complete-chapter-btn").textContent(), "补完未完章节");
     completionText = "找到的手写目录。";
     const beforeDraftCompletion = calls.length;
-    await page.locator("#gr-complete-chapter-btn").click(); await finish(JSON.stringify(originalComplete), true, dialogs.length);
+    await page.locator("#gr-complete-chapter-btn").click(); await finish(JSON.stringify(replaced.chapters), true, dialogs.length);
     assert.equal(calls.length, beforeDraftCompletion + 1);
     assert.equal((await stories())[0].chapters.length, partialCount);
     assert.equal((await stories())[0].chapters.at(-1).content, "他拿出了一本刚刚" + completionText);

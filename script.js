@@ -55336,7 +55336,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
   function _ephoneIncompleteNovel(story) {
     const index = (story?.chapters?.length || 0) - 1, chapter = story?.chapters?.[index], last = story?.lastGeneration;
     if (last?.pendingChapter && last.chapterIndex === index && last.pendingRewriteBase === JSON.stringify(chapter))
-      return { chapter: last.pendingChapter, index, draft: true, original: last.pendingRewriteBase };
+      return { chapter: last.pendingChapter, index, draft: true };
     if (chapter?.generationPartial) return { chapter, index, draft: false };
     return null;
   }
@@ -55364,6 +55364,11 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     if (last?.chapterEditedAt) { document.getElementById("gr-generation-note").textContent = "章节已手动修改，上次返回保留接口原文。"; return; }
     if (last?.status === "error") {
       document.getElementById("gr-generation-note").textContent = "本次未生成章节：" + (last.error || "未收到可用正文") + " 可查看上次返回核对。";
+      return;
+    }
+    if (last?.rewrite && last.status === "saved" && last.partial) {
+      document.getElementById("gr-generation-note").textContent = (last.assessment?.message || "已保存收到的正文。") +
+        "本章已替换，可补完本章或在「版本」找回原稿。";
       return;
     }
     if (last?.reservationId || last?.interrupted || last?.paused && last.status === "saved") {
@@ -56530,7 +56535,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       received = { raw: output.raw, wireEvidence: output.wireEvidence, status: "received", api, model, rewrite, completingChapter: !!continuation, chapterIndex: chapters.length, http: httpDetails, request: requestDetails, lifecycle: lifecycleSnapshot(), finishReason: output.finishReason, finishMessage: output.finishMessage, usage: output.usage, unparsedEvents: output.unparsedEvents, providerError: output.providerError || null, transportError: output.error || "",
         stats: { ...output.stats, preparationMs, headersMs, maxTextGapMs: Math.max(maxTextGapMs, _0x5576d5.lastProseAt ? Date.now() - _0x5576d5.lastProseAt : 0), firstTextMs: output.stats.firstTextMs == null ? null : headersMs + output.stats.firstTextMs,
           totalMs: Date.now() - _0x5576d5.startedAt }, receivedAt: Date.now(), elapsedMs: Date.now() - _0x5576d5.startedAt };
-      const savePausedChapter = !rewrite && !continuation && controller.signal.reason === _ephoneNovelUserPause;
+      const savePausedChapter = (!continuation || continuation.draft) && controller.signal.reason === _ephoneNovelUserPause;
       _0x5576d5.phase = "正在整理并保存正文";
       _ephoneSyncNovelControls();
       // Keep the paid result before trying to interpret its chapter wrapper.
@@ -56560,21 +56565,16 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
         const comparableChapters = reservation ? freshChapters.slice(0, -1) : freshChapters;
         if (!fresh || reservation && !_ephoneOwnsNovelReservation(fresh, reservation) || JSON.stringify(comparableChapters) !== JSON.stringify(originalChapters) || JSON.stringify(fresh.settings) !== JSON.stringify(story.settings) || fresh.authorId !== story.authorId)
           throw new Error("生成期间作品内容或设定已变化，本次未覆盖已有章节。");
-        // An unfinished reroll must not replace a complete, paid-for chapter.
-        // Its exact return remains locally available and can be continued with
-        // one explicit request, keeping the original until the draft completes.
-        const keepOriginal = result.partial && (continuation?.draft || rewrite && originalChapters.at(-1) && !originalChapters.at(-1).generationPartial);
         if (rewrite || continuation) {
           const prior = originalChapters.at(-1);
           chapter.readingId = chapterKey(prior);
-          if (rewrite || continuation?.draft) rememberVersion(fresh, prior, keepOriginal ? chapter : prior);
+          if (rewrite || continuation.draft) rememberVersion(fresh, prior, prior);
         }
-        fresh.chapters = keepOriginal ? originalChapters : [...chapters, chapter];
+        fresh.chapters = [...chapters, chapter];
         fresh.settings = { ...fresh.settings, referenceSpaceDatabase: personaDb.name };
         fresh.lastUpdated = Date.now();
-        fresh.lastGeneration = { ...received, status: keepOriginal ? "draft" : "saved", warnings: result.warnings || [], partial: !!result.partial, format: result.format,
-          ...(savePausedChapter ? { paused: true } : {}),
-          ...(keepOriginal ? { pendingChapter: chapter, pendingRewriteBase: continuation?.original || JSON.stringify(originalChapters.at(-1)) } : {}) };
+        fresh.lastGeneration = { ...received, status: "saved", warnings: result.warnings || [], partial: !!result.partial, format: result.format,
+          ...(savePausedChapter ? { paused: true } : {}) };
         fresh.lastGeneration.stats.totalMs = Date.now() - _0x5576d5.startedAt;
         await stories.put(fresh);
       });

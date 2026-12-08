@@ -306,12 +306,20 @@ const { chromium } = require("playwright-core");
     assert.equal(calls.length, beforeRepeated + 8, "each generation or rewrite still sends exactly one API request");
     await until(() => repeated.at(-1).res.destroyed, "the last completed transport outlived its cleanup grace");
     await until(() => page.evaluate(() => window.__novelTestChannels.size === 0), "completed stream channel was not released");
-    // An aborted rewrite retains the old complete chapter and paid partial text.
-    const previous = (await story()).chapters, beforeAbortCalls = calls.length, aborted = await start(true); await preview(aborted);
-    assert.deepEqual((await story()).chapters, previous);
+    // Stopping a rewrite saves received prose as the chapter and archives the old text.
+    const beforeRewrite = (await story()).chapters, beforeAbortCalls = calls.length, aborted = await start(true); await preview(aborted);
+    assert.deepEqual((await story()).chapters, beforeRewrite);
     await page.locator("#gr-stop-generation-btn").click(); await settled();
-    saved = await story(); assert.deepEqual(saved.chapters, previous); assert.ok(saved.lastGeneration.raw.includes("STREAM_BODY_BEGIN_" + aborted.n));
-    assert.equal(saved.lastGeneration.status, "error"); assert.equal(calls.length, beforeAbortCalls + 1, "stopping does not retry a paid request");
+    saved = await story();
+    const previous = saved.chapters;
+    assert.deepEqual(previous.slice(0, -1), beforeRewrite.slice(0, -1));
+    assert.equal(previous.length, beforeRewrite.length);
+    assert.equal(previous.at(-1).content, aborted.expected.content.slice(0, 240));
+    assert.equal(previous.at(-1).generationPartial, true);
+    assert.equal(previous.at(-1).generationPaused, true);
+    assert.ok(Object.values(saved.chapterVersions).flat().some(version => version.content === beforeRewrite.at(-1).content));
+    assert.ok(saved.lastGeneration.raw.includes("STREAM_BODY_BEGIN_" + aborted.n));
+    assert.equal(saved.lastGeneration.status, "saved"); assert.equal(calls.length, beforeAbortCalls + 1, "stopping does not retry a paid request");
     // Pausing a new chapter commits the visible text as the next numbered chapter.
     await page.locator("#gr-next-chapter-btn").click();
     const paused = await start(); await preview(paused);
