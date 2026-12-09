@@ -4744,7 +4744,7 @@ function _0x161a() {
     "无法生成模拟相册，请检查API配置或稍后再试。\x0a错误:\x20",
     ".sender",
     "创建群聊",
-    "分片导出\x20(推荐，打包为ZIP，解压每个切片选择增量导入)",
+    "分片导出（推荐，ZIP 可直接导入）",
     "**\x0a\x20\x20\x20\x20\x20\x20\x20\x20**通话前的聊天摘要\x20(这是你们通话的原因，至关重要！)**:\x0a\x20\x20\x20\x20\x20\x20\x20\x20",
     "createWriteStream",
     ".sticker-binding-checkbox",
@@ -10245,8 +10245,10 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
         _0x17afd7["classList"][_0x1e44d5(0x1aa6)](_0x1e44d5(0xc26)),
     );
     const _0x269071 = document["getElementById"](_0x4395b4);
-    if (_0x269071)
+    if (_0x269071) {
       _0x269071[_0x1e44d5(0xd57)][_0x1e44d5(0x17db)](_0x1e44d5(0xc26));
+      window.EPhoneAndroidNavigation?.recordScreen(_0x4395b4);
+    }
     if (_0x4395b4 === "chat-interface-screen" && _ephoneHistoryView?.readingAway && _ephoneHistoryView.ready)
       void _ephoneResumeGroupReading(_ephoneHistoryView);
     if (_0x4395b4 === _0x1e44d5(0xbf1))
@@ -11543,22 +11545,27 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
   async function _0x52e4b0(_0x4b8ef9) {
     const _0x3bc336 = _0x3ce505;
     if (!_0x4b8ef9) return;
-    await _0x1e5953(_0x3bc336(0xb37), _0x3bc336(0x7fd));
+    const button = document.getElementById("import-btn");
+    if (button.disabled) return;
+    const status = document.getElementById("backup-import-status");
+    button.disabled = true;
+    status.hidden = false;
+    status.textContent = "正在读取备份文件…";
     try {
-      const _0x5c0167 = await _0x4b8ef9[_0x3bc336(0x352)](),
-        _0x2380da = JSON[_0x3bc336(0x1698)](_0x5c0167);
+      const supportedTables = new Set(_0x24f906.tables.map(table => table.name));
+      const { backup: _0x2380da, archive, mergeOnly } = await window.EPhoneBackupImport.read(_0x4b8ef9, supportedTables);
       let _0x1ca45b, _0x3a37ed;
       if (
-        _0x2380da["data"] &&
+        _0x2380da?.["data"] &&
         typeof _0x2380da[_0x3bc336(0x739)] === _0x3bc336(0x61a) &&
-        (_0x2380da[_0x3bc336(0x739)][_0x3bc336(0x1255)] ||
+        (archive || mergeOnly || _0x2380da[_0x3bc336(0x739)][_0x3bc336(0x1255)] ||
           _0x2380da["data"][_0x3bc336(0x781)])
       )
         (console[_0x3bc336(0x13f0)](_0x3bc336(0x3d4)),
           (_0x1ca45b = _0x2380da[_0x3bc336(0x739)]),
           (_0x3a37ed = _0x3bc336(0x620)));
       else {
-        if (_0x2380da[_0x3bc336(0x1255)] || _0x2380da[_0x3bc336(0x781)])
+        if (_0x2380da?.[_0x3bc336(0x1255)] || _0x2380da?.[_0x3bc336(0x781)])
           (console["log"]("检测到旧版完整备份文件..."),
             (_0x1ca45b = _0x2380da),
             (_0x3a37ed = _0x3bc336(0xebb)));
@@ -11567,15 +11574,16 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
             "文件格式无法识别。请确保您选择的是有效的\x20EPhone\x20备份文件。",
           );
       }
-      ((pendingBackupData = { type: _0x3a37ed, content: _0x1ca45b }),
+      ((pendingBackupData = { type: _0x3a37ed, content: _0x1ca45b, mergeOnly }),
         _0x4818b7(_0x1ca45b));
     } catch (_0x3a7d92) {
-      (console[_0x3bc336(0x110f)](_0x3bc336(0xfc1), _0x3a7d92),
-        (pendingBackupData = null),
-        await _0x1e5953(
-          _0x3bc336(0x5fa),
-          _0x3bc336(0x1336) + _0x3a7d92[_0x3bc336(0xeb4)],
-        ));
+      pendingBackupData = null;
+      const error = document.createElement("span");
+      error.textContent = _0x3a7d92 instanceof SyntaxError ? "文件不是有效的备份 JSON。" : _0x3a7d92.message;
+      await _0x1e5953("导入失败", error.innerHTML);
+    } finally {
+      button.disabled = false;
+      status.hidden = true;
     }
   }
   function _0x4818b7(_0x2fb49b) {
@@ -11617,8 +11625,12 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       apiPresets: _0x30ebd8(0x622),
       renderingRules: "渲染规则",
       appearancePresets: "外观预设",
+      grStories: "绿江小说",
+      grAuthors: "绿江作者",
       npcs: _0x30ebd8(0x250),
     };
+    for (const table of _0x24f906.tables) _0x3804cf[table.name] ??= table.name;
+    document.getElementById("confirm-full-import-btn").style.display = pendingBackupData.mergeOnly ? "none" : "";
     let _0x145823 = ![];
     for (const _0x204aed in _0x3804cf) {
       if (
@@ -11777,8 +11789,11 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       apiPresets: _0x322e48(0x622),
       renderingRules: _0x322e48(0x19ff),
       appearancePresets: _0x322e48(0x10b7),
+      grStories: "绿江小说",
+      grAuthors: "绿江作者",
       npcs: _0x322e48(0x250),
     };
+    for (const table of _0x24f906.tables) _0x8352e8[table.name] ??= table.name;
     let _0x4b1885 = ![];
     for (const _0x2b6d52 in _0x8352e8) {
       if (
@@ -11857,6 +11872,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
         confirmText: _0x175cd7(0x1923),
       });
     if (!_0x4d0b8f) return;
+    document.getElementById("selective-import-modal").classList.remove("visible");
     await _0x1e5953("请稍候...", _0x175cd7(0x607));
     try {
       (await _0x24f906[_0x175cd7(0x3dd)](
@@ -50120,7 +50136,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       (await _0x10d610[_0x2a536c(0xf0c)](_0x4cc578),
         await _0x1e5953(
           _0x2a536c(0x256),
-          "您的分片备份已开始下载。解压后，您可以使用“导入”功能，选择其中的\x20`slice_X.json`\x20文件进行增量恢复。",
+          "分片备份已保存。恢复时在「设置 → 导入备份文件」直接选这个 ZIP。",
         ));
     } catch (_0x5b5364) {
       (console[_0x2a536c(0x110f)](_0x2a536c(0x898), _0x5b5364),
@@ -58871,8 +58887,12 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       ),
       document[_0x274136(0x1023)]("import-data-input")[_0x274136(0x111e)](
         _0x274136(0xba7),
-        (_0x4efc51) =>
-          _0x52e4b0(_0x4efc51[_0x274136(0x571)][_0x274136(0x16c0)][0x0]),
+        (event) => {
+          const input = event.target;
+          const file = input.files[0];
+          input.value = "";
+          void _0x52e4b0(file);
+        },
       ),
       document[_0x274136(0x1023)]("import-card-input")[_0x274136(0x111e)](
         "change",

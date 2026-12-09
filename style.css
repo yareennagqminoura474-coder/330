@@ -18767,6 +18767,7 @@ body:has(#phone-screen.dark-mode) #gr-notebook .gr-text-btn { color: #afd4c1; }
 .gr-resume-book { align-self:flex-start; padding:.35rem 0; }
 #gr-local-body form > p { margin:.65rem 0; }
 #gr-settings-modal.gr-live-world-settings .gr-form-group:not([data-gr-world-settings]) { display: none; }
+#android-refresh[hidden] { display: none; }
 #gr-live-world-settings-hint { font-size: .85rem; line-height: 1.6; }
 .gr-interruption-form { display: grid; gap: .65rem; }
 .gr-interruption-form > label { display: block; }

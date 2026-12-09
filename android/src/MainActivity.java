@@ -27,10 +27,10 @@ import android.webkit.URLUtil;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.PopupMenu;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.window.OnBackInvokedDispatcher;
 import org.json.JSONObject;
 import java.util.Collections;
 
@@ -47,42 +47,21 @@ public final class MainActivity extends Activity {
     private FrameLayout body;
     private LinearLayout connectionError;
     private ProgressBar progress;
+    private boolean handlingBack;
 
     @Override public void onCreate(Bundle savedState) {
         super.onCreate(savedState);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.WHITE);
+        body = new FrameLayout(this);
+        body.setBackgroundColor(Color.WHITE);
         if (Build.VERSION.SDK_INT >= 30) {
-            root.setOnApplyWindowInsetsListener((view, windowInsets) -> {
+            body.setOnApplyWindowInsetsListener((view, windowInsets) -> {
                 Insets bars = windowInsets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
                 Insets keyboard = windowInsets.getInsets(WindowInsets.Type.ime());
                 view.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom, keyboard.bottom));
                 return windowInsets;
             });
         }
-        setContentView(root);
-
-        LinearLayout header = new LinearLayout(this);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(16), 0, dp(6), 0);
-        TextView title = new TextView(this);
-        title.setText("小手机");
-        title.setTextColor(0xff25463a);
-        title.setTextSize(16);
-        header.addView(title, new LinearLayout.LayoutParams(0, -1, 1));
-        title.setGravity(Gravity.CENTER_VERTICAL);
-        Button menuButton = new Button(this, null, android.R.attr.borderlessButtonStyle);
-        menuButton.setText("⋮");
-        menuButton.setTextSize(20);
-        menuButton.setContentDescription("安卓应用选项");
-        header.addView(menuButton, new LinearLayout.LayoutParams(dp(48), -1));
-        menuButton.setOnClickListener(this::showMenu);
-        root.addView(header, new LinearLayout.LayoutParams(-1, dp(44)));
-        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        root.addView(progress, new LinearLayout.LayoutParams(-1, dp(2)));
-        body = new FrameLayout(this);
-        root.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
+        setContentView(body);
 
         connectionError = new LinearLayout(this);
         connectionError.setOrientation(LinearLayout.VERTICAL);
@@ -90,7 +69,7 @@ public final class MainActivity extends Activity {
         connectionError.setPadding(dp(24), dp(24), dp(24), dp(24));
         connectionError.setBackgroundColor(Color.WHITE);
         TextView errorText = new TextView(this);
-        errorText.setText("暂时连不上小手机");
+        errorText.setText("暂时连不上 Ephone");
         errorText.setTextSize(18);
         Button retry = new Button(this);
         retry.setText("重新连接");
@@ -99,6 +78,13 @@ public final class MainActivity extends Activity {
         connectionError.addView(retry);
         connectionError.setVisibility(View.GONE);
         body.addView(connectionError, new FrameLayout.LayoutParams(-1, -1));
+        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setVisibility(View.GONE);
+        body.addView(progress, new FrameLayout.LayoutParams(-1, dp(2), Gravity.TOP));
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::handleBack);
+        }
         createWebView();
         loadCloudPage();
     }
@@ -108,6 +94,7 @@ public final class MainActivity extends Activity {
         downloads = new DownloadPort(this);
         WebView.setWebContentsDebuggingEnabled(false);
         WebSettings settings = page.getSettings();
+        settings.setUserAgentString(settings.getUserAgentString() + " EphoneAndroid/1.0.1");
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);
@@ -142,6 +129,7 @@ public final class MainActivity extends Activity {
             @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
                 downloads.dispose();
                 fileInput = null;
+                handlingBack = false;
                 body.removeView(view);
                 view.destroy();
                 createWebView();
@@ -152,7 +140,7 @@ public final class MainActivity extends Activity {
         page.setWebChromeClient(new WebChromeClient() {
             @Override public void onProgressChanged(WebView view, int value) {
                 progress.setProgress(value);
-                progress.setVisibility(value < 100 ? View.VISIBLE : View.INVISIBLE);
+                progress.setVisibility(value < 100 ? View.VISIBLE : View.GONE);
             }
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (fileInput != null) fileInput.onReceiveValue(null);
@@ -164,6 +152,14 @@ public final class MainActivity extends Activity {
                 }
                 try {
                     Intent picker = params.createIntent();
+                    for (String type : String.join(",", params.getAcceptTypes()).split(",")) {
+                        if ("application/zip".equalsIgnoreCase(type.trim()) || ".zip".equalsIgnoreCase(type.trim())) {
+                            // Some Android file providers label backup ZIPs as generic binary files.
+                            picker = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*")
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            break;
+                        }
+                    }
                     picker.addCategory(Intent.CATEGORY_OPENABLE);
                     startActivityForResult(picker, SELECT_FILE);
                 } catch (ActivityNotFoundException error) {
@@ -192,20 +188,6 @@ public final class MainActivity extends Activity {
             }
         });
         body.addView(page, 0, new FrameLayout.LayoutParams(-1, -1));
-    }
-
-    private void showMenu(View anchor) {
-        PopupMenu menu = new PopupMenu(this, anchor);
-        menu.getMenu().add("刷新并检查更新").setOnMenuItemClickListener(item -> {
-            new android.app.AlertDialog.Builder(this).setMessage("重新加载小手机会结束当前页面中的操作。")
-                .setNegativeButton("取消", null).setPositiveButton("刷新", (dialog, button) -> loadCloudPage()).show();
-            return true;
-        });
-        menu.getMenu().add("在浏览器打开").setOnMenuItemClickListener(item -> {
-            openExternally(Uri.parse(HOME_URL));
-            return true;
-        });
-        menu.show();
     }
 
     private void loadCloudPage() {
@@ -242,8 +224,27 @@ public final class MainActivity extends Activity {
         if (request == SAVE_FILE) downloads.onSelection(result == RESULT_OK && data != null ? data.getData() : null);
     }
     @Override public void onBackPressed() {
-        if (page.canGoBack()) page.goBack();
-        else super.onBackPressed();
+        handleBack();
+    }
+    private void handleBack() {
+        if (handlingBack) return;
+        WebView current = page;
+        String url = current.getUrl();
+        if (connectionError.getVisibility() == View.VISIBLE || url == null || !isAppUrl(Uri.parse(url))) {
+            moveTaskToBack(true);
+            return;
+        }
+        handlingBack = true;
+        current.evaluateJavascript(
+            "(function () {"
+                + "if (window.EPhoneAndroidNavigation) return window.EPhoneAndroidNavigation.goBack();"
+                + "if (document.querySelector('#home-screen.active')) return false;"
+                + "if (window.showScreen) window.showScreen('home-screen');"
+                + "return true;"
+                + "})()", result -> {
+                handlingBack = false;
+                if (current == page && !isDestroyed() && "false".equals(result)) moveTaskToBack(true);
+            });
     }
     @Override protected void onDestroy() {
         if (fileInput != null) fileInput.onReceiveValue(null);
