@@ -55739,37 +55739,62 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
         document["getElementById"]("gr-settings-modal")["classList"]["remove"](
           _0x112bcc(0x2fb),
         )));
+    const worldOnly = Boolean(_0x5576d5.activeStoryId && _0x5576d5.isGenerating);
+    document.getElementById("gr-settings-modal").classList.toggle("gr-live-world-settings", worldOnly);
+    document.getElementById("gr-live-world-settings-hint").hidden = !worldOnly;
+    _0x19f0e2.textContent = worldOnly ? "保存世界观" : _0x5576d5.activeStoryId ? "保存设定" : "开始创作";
+  }
+  function _ephoneSameNovelSettingsExceptWorld(before, after) {
+    const withoutWorld = ({ macroWorldView, bookIds, ...settings }) => settings;
+    return JSON.stringify(withoutWorld(before || {})) === JSON.stringify(withoutWorld(after || {}));
   }
   async function _0x198ee4() {
-    if (_0x5576d5.isGenerating) return alert("绿江正在创作，请等本次完成后再修改作品设定。");
+    const modal = document.getElementById("gr-settings-modal");
+    const storyId = _0x5576d5.activeStoryId;
+    const worldView = document.getElementById("gr-macro-world-view").value.trim();
+    const bookIds = Array.from(document.querySelectorAll("#gr-worldbook-list input:checked"), input => input.value);
+    if (_0x5576d5.isGenerating || modal.classList.contains("gr-live-world-settings")) {
+      if (!storyId) return alert("当前正在创作，请等本次完成后再新建作品。");
+      const save = document.getElementById("gr-save-story-btn");
+      if (save.disabled) return;
+      save.disabled = true;
+      try {
+        const updated = await _0x24f906.grStories.update(storyId, {
+          "settings.macroWorldView": worldView,
+          "settings.bookIds": bookIds,
+        });
+        if (!updated) throw new Error("作品已删除。");
+        if (_0x5576d5.activeStoryId === storyId) modal.classList.remove("visible");
+      } catch (error) {
+        alert("世界观未能保存。" + error.message);
+      } finally {
+        save.disabled = false;
+      }
+      return;
+    }
     const _0x21b2af = _0x3ce505,
       _0xdefe69 = document[_0x21b2af(0x1023)]("gr-story-title"),
       _0x432e9c = document[_0x21b2af(0x1023)]("gr-author-select"),
       _0x4759f3 = document["getElementById"](_0x21b2af(0x1454)),
       _0x21cd14 = document[_0x21b2af(0x1023)](_0x21b2af(0xf56)),
       _0x192d76 = document[_0x21b2af(0x1023)](_0x21b2af(0x13cd)),
-      _0x1566e0 = document["getElementById"]("gr-macro-world-view"),
       _0x300a7c = _0xdefe69["value"][_0x21b2af(0x1833)](),
       _0x51bccb = parseInt(_0x432e9c[_0x21b2af(0x16b0)]),
       _0x1e524f = Array[_0x21b2af(0x24d)](
         document[_0x21b2af(0xa9b)](_0x21b2af(0xd4d)),
       )[_0x21b2af(0xbc5)]((_0x31c29b) => _0x31c29b[_0x21b2af(0x16b0)]),
-      _0x27100b = Array["from"](document["querySelectorAll"](_0x21b2af(0x245)))[
-        "map"
-      ]((_0x26affc) => _0x26affc[_0x21b2af(0x16b0)]),
       _0x274e29 = _0x4759f3["value"],
       _0x570cf7 = parseInt(_0x21cd14["value"]) || 0x1f4,
-      _0x3874fb = Number.isFinite(Number(_0x192d76.value)) ? Math.max(0, Math.floor(Number(_0x192d76.value))) : 20,
-      _0x90d6c5 = _0x1566e0[_0x21b2af(0x16b0)][_0x21b2af(0x1833)]();
+      _0x3874fb = Number.isFinite(Number(_0x192d76.value)) ? Math.max(0, Math.floor(Number(_0x192d76.value))) : 20;
     if (!_0x300a7c) return alert(_0x21b2af(0x13e5));
     if (_0x1e524f[_0x21b2af(0xa5d)] === 0x0) return alert(_0x21b2af(0x1a0));
     const _0x50ebfc = {
       charIds: _0x1e524f,
-      bookIds: _0x27100b,
+      bookIds,
       userPersonaId: _0x274e29,
       outputLength: _0x570cf7,
       contextLimit: _0x3874fb,
-      macroWorldView: _0x90d6c5,
+      macroWorldView: worldView,
       referenceSpaceDatabase: window.db.spaceProfiles.db.name,
       generationApi: document.getElementById("gr-generation-api").value === "secondary" ? "secondary" : "primary",
       streamOutput: document.getElementById("gr-stream-output").checked,
@@ -56435,7 +56460,8 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
         const pending = { index: chapters.length, id: crypto.randomUUID() };
         const reserved = await stories.db.transaction("rw", stories, async () => {
           const fresh = await stories.get(storyId);
-          if (!fresh || JSON.stringify(fresh.chapters || []) !== JSON.stringify(originalChapters) || JSON.stringify(fresh.settings) !== JSON.stringify(story.settings) || fresh.authorId !== story.authorId)
+          if (!fresh || JSON.stringify(fresh.chapters || []) !== JSON.stringify(originalChapters)
+              || !_ephoneSameNovelSettingsExceptWorld(story.settings, fresh.settings) || fresh.authorId !== story.authorId)
             throw new Error("作品内容或设定已变化，请重新打开作品。");
           fresh.chapters = [...originalChapters, {
             title: "第 " + (pending.index + 1) + " 章（未完）", content: "", summary: "", wordCount: 0,
@@ -56563,7 +56589,8 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
         const fresh = await stories.get(storyId);
         const freshChapters = fresh?.chapters || [];
         const comparableChapters = reservation ? freshChapters.slice(0, -1) : freshChapters;
-        if (!fresh || reservation && !_ephoneOwnsNovelReservation(fresh, reservation) || JSON.stringify(comparableChapters) !== JSON.stringify(originalChapters) || JSON.stringify(fresh.settings) !== JSON.stringify(story.settings) || fresh.authorId !== story.authorId)
+        if (!fresh || reservation && !_ephoneOwnsNovelReservation(fresh, reservation) || JSON.stringify(comparableChapters) !== JSON.stringify(originalChapters)
+            || !_ephoneSameNovelSettingsExceptWorld(story.settings, fresh.settings) || fresh.authorId !== story.authorId)
           throw new Error("生成期间作品内容或设定已变化，本次未覆盖已有章节。");
         if (rewrite || continuation) {
           const prior = originalChapters.at(-1);
