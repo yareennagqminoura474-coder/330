@@ -43,24 +43,34 @@
     };
     for (const [key, candidate] of Object.entries(entries)) if (number(candidate) !== null) usage[key] = candidate;
   }
-  function readChunk(reader, signal, idleMs) {
+  function readChunk(reader, signal, idleMs, idlePage, idleLimit) {
     if (!signal && idleMs == null) return reader.read();
     if (signal?.aborted) return Promise.reject(abortError());
     return new Promise((resolve, reject) => {
-      let settled = false;
+      let settled = false, timer;
       const finish = (fn, value) => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
         signal?.removeEventListener("abort", stopped);
+        idlePage?.removeEventListener("visibilitychange", resetIdle);
         fn(value);
       };
       const stopped = () => { Promise.resolve(reader.cancel()).catch(() => {}); finish(reject, abortError()); };
-      const timer = idleMs == null ? undefined : setTimeout(() => {
+      const timeout = () => {
+        if (idlePage?.hidden) return;
         const error = new Error("达到你设置的断流保护时间，已保留收到的正文。");
         error.code = "EPHONE_STREAM_IDLE";
         finish(reject, error);
-      }, Math.max(0, idleMs));
+      };
+      const resetIdle = () => {
+        clearTimeout(timer);
+        if (!idlePage.hidden) timer = setTimeout(timeout, idleLimit);
+      };
+      if (idleMs != null) {
+        if (!idlePage?.hidden) timer = setTimeout(timeout, Math.max(0, idleMs));
+        idlePage?.addEventListener("visibilitychange", resetIdle);
+      }
       signal?.addEventListener("abort", stopped, { once: true });
       reader.read().then((value) => finish(resolve, value), (error) => finish(reject, error));
       if (signal?.aborted) stopped();
@@ -165,7 +175,7 @@
     }
     return null;
   }
-  async function read(response, { signal, onProgress, onActivity, extractText, waitForEOF = false, arrayDecoder, idleBeforeMs = 0, idleDuringMs = 0 } = {}) {
+  async function read(response, { signal, onProgress, onActivity, extractText, waitForEOF = false, arrayDecoder, idleBeforeMs = 0, idleDuringMs = 0, idlePage } = {}) {
     releaseCompleted();
     const started = Date.now(), usage = { inputTokens: null, outputTokens: null, reasoningTokens: null, cachedInputTokens: null };
     const stats = { firstTextMs: null, firstByteMs: null, receiveMs: 0, visibleChars: 0, eventCount: 0, bytesReceived: 0, malformedEvents: 0, reasoningSeen: false, streamed: false,
@@ -447,7 +457,7 @@
         let lastDataAt = Date.now();
         while (!ended) {
           const idleLimit = raw ? idleDuringMs : idleBeforeMs;
-          const chunk = await readChunk(reader, signal, idleLimit ? idleLimit - (Date.now() - lastDataAt) : null);
+          const chunk = await readChunk(reader, signal, idleLimit ? idleLimit - (Date.now() - lastDataAt) : null, idlePage, idleLimit);
           const packetCount = stats.eventCount;
           if (chunk.done) { stats.httpEOF = true; stats.completionSignal ||= complete ? "eof_after_finish" : "eof_without_finish"; break; }
           activity(chunk.value.byteLength);

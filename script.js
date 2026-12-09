@@ -56385,7 +56385,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       personaDb = window.db.spaceProfiles.db,
       inputDirection = document.getElementById("gr-direction-input")?.value.trim() || "",
       button = document.getElementById("gr-generate-btn"), label = document.getElementById("gr-gen-text");
-    let received = null, reservation = null, finishedChapterIndex = null, api = "primary", responseModel = "", draftQueue = Promise.resolve(), lastDraftAt = 0, paintTimer = 0, maxTextGapMs = 0,
+    let received = null, reservation = null, finishedChapterIndex = null, api = "primary", responseModel = "", draftQueue = Promise.resolve(), lastDraftAt = 0, draftRaw = "", paintTimer = 0, maxTextGapMs = 0,
       requestStartedAt = null, preparationMs = null, headersMs = null, httpDetails = null, requestDetails = null, draftBackup = {};
     let historyEndpoint, historySecret, historyError, httpProviderError;
     async function saveReservedChapter(generation, interrupted = false) {
@@ -56413,6 +56413,22 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
         return true;
       });
     }
+    function checkpointNovel(force = false) {
+      const raw = _0x5576d5.previewRaw;
+      const now = Date.now();
+      if (generationFinished || !raw || raw === draftRaw || !force && now - lastDraftAt < 3000) return;
+      draftRaw = raw;
+      lastDraftAt = now;
+      const draft = { ...draftBackup, raw, status: "received", api, model: responseModel, rewrite,
+        receivedAt: now, elapsedMs: now - _0x5576d5.startedAt };
+      draftQueue = draftQueue.catch(() => {}).then(async () => {
+        if (reservation) await saveReservedChapter(draft);
+        else await stories.update(storyId, { lastGeneration: draft });
+      }).catch(error => {
+        if (draftRaw === raw) draftRaw = "";
+        console.warn("绿江正文暂存未完成", error.name);
+      });
+    }
     const timer = setInterval(_ephoneSyncNovelControls, 1000);
     const lifecycle = { hiddenCount: 0, freezeCount: 0, offlineCount: 0, backgroundMs: 0 };
     let hiddenSince = document.hidden ? Date.now() : null, wakeLock = null, wakeRequest = null, generationFinished = false;
@@ -56427,12 +56443,16 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     const trackVisibility = () => {
       if (document.hidden && hiddenSince === null) { hiddenSince = Date.now(); lifecycle.hiddenCount++; }
       else if (!document.hidden && hiddenSince !== null) { lifecycle.backgroundMs += Date.now() - hiddenSince; hiddenSince = null; }
-      if (!document.hidden) keepScreenAwake();
+      if (document.hidden) checkpointNovel(true);
+      else { keepScreenAwake(); _ephoneSyncNovelControls(); }
     };
-    const trackFreeze = () => { lifecycle.freezeCount++; }, trackOffline = () => { lifecycle.offlineCount++; };
+    const trackFreeze = () => { lifecycle.freezeCount++; checkpointNovel(true); };
+    const trackPagehide = () => checkpointNovel(true);
+    const trackOffline = () => { lifecycle.offlineCount++; checkpointNovel(true); };
     const lifecycleSnapshot = () => ({ ...lifecycle, backgroundMs: lifecycle.backgroundMs + (hiddenSince === null ? 0 : Date.now() - hiddenSince), hiddenAtEnd: document.hidden });
     document.addEventListener("visibilitychange", trackVisibility);
     document.addEventListener("freeze", trackFreeze);
+    window.addEventListener("pagehide", trackPagehide);
     window.addEventListener("offline", trackOffline);
     if (button) button.disabled = true;
     if (label) label.textContent = "创作中…";
@@ -56510,11 +56530,11 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
         const endpoint = new URL(request.url);
         if (useStream) { endpoint.pathname = endpoint.pathname.replace(/:generateContent$/, ":streamGenerateContent"); endpoint.searchParams.set("alt", "sse"); }
         historyEndpoint = endpoint.href;
-        response = await window.EPhoneTwinTail.send(fetch, endpoint.href, { ...request.data, signal: controller.signal, ephoneReceiveMode: "xhr", ephoneContextRequest: requestAudit }, twinTailScope);
+        response = await window.EPhoneTwinTail.send(fetch, endpoint.href, { ...request.data, signal: controller.signal, ephoneReceiveMode: "xhr", ephoneNovelBackground: true, ephoneContextRequest: requestAudit }, twinTailScope);
       } else {
         historyEndpoint = _ephoneBuildApiEndpoint(proxyUrl, "chat/completions");
         response = await _ephoneApiFetch(historyEndpoint, {
-          method: "POST", signal: controller.signal, stream: useStream, ephoneReceiveMode: "xhr", ephoneContextRequest: requestAudit, ephoneTwinTail: twinTailScope, headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
+          method: "POST", signal: controller.signal, stream: useStream, ephoneReceiveMode: "xhr", ephoneNovelBackground: true, ephoneContextRequest: requestAudit, ephoneTwinTail: twinTailScope, headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
           body: JSON.stringify({ model, messages: [{ role: "system", content: prompt }, { role: "user", content: writingInstruction }], temperature: 0.9, stream: useStream })
         });
       }
@@ -56528,7 +56548,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       }
       // Consume this one HTTP response through natural EOF. Compatible APIs
       // can send protocol end markers before their final prose/usage arrives.
-      const output = await window.EPhoneTwinTail.read(response, { signal: controller.signal, waitForEOF: true, extractText: window.ephoneChatResponse.extractText,
+      const output = await window.EPhoneTwinTail.read(response, { signal: controller.signal, waitForEOF: true, idlePage: document, extractText: window.ephoneChatResponse.extractText,
         onActivity: () => { _0x5576d5.lastDataAt = Date.now(); },
         onProgress: (update) => {
           _0x5576d5.phase = update.phase === "thinking" ? "接口正在处理，尚未收到正文" : update.phase === "writing" ? "正在接收正文" : "等待模型返回正文";
@@ -56539,18 +56559,10 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
               _0x5576d5.lastProseAt = at;
             }
             _0x5576d5.previewRaw = update.raw;
-            const now = Date.now();
             // Coalesce arrivals outside the decoder loop. Slow phone layout
             // must never cause a full-page paint for every queued token.
-            if (!paintTimer) paintTimer = setTimeout(() => { paintTimer = 0; _ephoneSyncNovelControls(); }, 250);
-            if (now - lastDraftAt >= 3000) {
-              lastDraftAt = now;
-              const draft = { ...draftBackup, raw: update.raw, status: "received", api, model, rewrite, receivedAt: now, elapsedMs: now - _0x5576d5.startedAt };
-              draftQueue = draftQueue.catch(() => {}).then(async () => {
-                if (reservation) await saveReservedChapter(draft);
-                else if (await stories.get(storyId)) await stories.update(storyId, { lastGeneration: draft });
-              });
-            }
+            if (!document.hidden && !paintTimer) paintTimer = setTimeout(() => { paintTimer = 0; _ephoneSyncNovelControls(); }, 250);
+            checkpointNovel();
           }
         } }, "绿江小说");
       if (response.ephoneReceiveDiagnostics) httpDetails.reception = { ...response.ephoneReceiveDiagnostics };
@@ -56628,6 +56640,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       wakeLock = null;
       document.removeEventListener("visibilitychange", trackVisibility);
       document.removeEventListener("freeze", trackFreeze);
+      window.removeEventListener("pagehide", trackPagehide);
       window.removeEventListener("offline", trackOffline);
       if (historyEndpoint) {
         try {

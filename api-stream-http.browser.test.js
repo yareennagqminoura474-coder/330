@@ -6,8 +6,8 @@ const { chromium } = require("playwright-core");
   const sockets = new Set(), calls = [], prefix = "<novel_content>" + "实际发送到浏览器的中文、引号\"、换行\n与emoji🙂。".repeat(900), tail = "最后已经送达但包未结束的正文";
   const packet = text => "data: " + JSON.stringify({ choices: [{ index: 0, delta: { content: text }, finish_reason: null }] }) + "\n\n";
   const server = http.createServer(async (req, res) => {
-    if (req.url === "/") { res.setHeader("Content-Type", "text/html"); return res.end('<!doctype html><script src="/api-stream-http.js"></script><script src="/novel-stream.js"></script>'); }
-    if (["/api-stream-http.js", "/novel-stream.js"].includes(req.url)) { res.setHeader("Content-Type", "application/javascript"); return res.end(fs.readFileSync("." + req.url)); }
+    if (req.url === "/") { res.setHeader("Content-Type", "text/html"); return res.end('<!doctype html><script src="/api-stream-http.js"></script><script src="/novel-background-http.js"></script><script src="/novel-stream.js"></script>'); }
+    if (["/api-stream-http.js", "/novel-stream.js", "/novel-background-http.js", "/novel-background-worker.js"].includes(req.url)) { res.setHeader("Content-Type", "application/javascript"); return res.end(fs.readFileSync("." + req.url)); }
     if (req.url === "/favicon.ico") return res.writeHead(204).end();
     let body = ""; for await (const part of req) body += part;
     const call = { url: req.url, body, prematureClose: false }; calls.push(call);
@@ -16,6 +16,12 @@ const { chromium } = require("playwright-core");
     res.writeHead(200, { "Content-Type": req.url === "/json-broken" ? "application/json" : "text/event-stream", "Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff", "X-Request-Id": "isolated-http-test" });
     res.flushHeaders();
     if (req.url === "/abort") return;
+    if (req.url === "/background" || req.url === "/background-stop") {
+      call.sendTail = () => res.end(packet(tail) + "data: [DONE]\n\n");
+      res.write(packet(prefix));
+      return;
+    }
+    if (req.url === "/background-partial") return res.end(packet(prefix));
     if (req.url === "/json-broken") res.write('{"choices":[{"index":0,"message":{"content":' + JSON.stringify(prefix + tail).slice(0, -1));
     else res.write(packet(prefix) + (req.url === "/early-marker" ? "data: [DONE]\n\n" : ""));
     setTimeout(() => {
@@ -67,8 +73,54 @@ const { chromium } = require("playwright-core");
     assert.equal(await page.evaluate(() => EPhoneStreamHTTP.canUse("http://127.0.0.1:2156/v1/chat/completions", { method: "POST" })), false);
     assert.equal(await page.evaluate(() => EPhoneStreamHTTP.canUse("https://api.example/v1/chat/completions", { method: "POST", redirect: "error" })), false);
     assert.equal(await page.evaluate(() => EPhoneStreamHTTP.canUse("https://api.example/v1/chat/completions", { method: "POST", body: "{}" })), true);
+    const beforeBackground = calls.length;
+    await page.evaluate(() => {
+      window.backgroundOutput = EPhoneNovelBackgroundHTTP.request("/background", { method: "POST", body: "one-request" },
+        () => { throw new Error("Unexpected fallback"); }).then(async response => {
+        const result = await EPhoneNovelStream.read(response, { waitForEOF: true });
+        return { raw: result.raw, partial: result.partial, transport: response.ephoneTransport, end: response.ephoneReceiveDiagnostics.end };
+      });
+    });
+    async function waitForRequest(previous) {
+      const deadline = Date.now() + 3000;
+      while (calls.length === previous && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 20));
+      assert.equal(calls.length, previous + 1, "worker dispatched exactly one HTTP request");
+    }
+    await waitForRequest(beforeBackground);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Page.setWebLifecycleState", { state: "frozen" });
+    calls.at(-1).sendTail();
+    await new Promise(resolve => setTimeout(resolve, 500));
+    await cdp.send("Page.setWebLifecycleState", { state: "active" });
+    assert.deepEqual(await page.evaluate(() => window.backgroundOutput), { raw: prefix + tail, partial: false, transport: "background worker", end: "http_eof" });
+    assert.equal(calls.length, beforeBackground + 1);
+    assert.equal(calls.at(-1).prematureClose, false);
+    const beforeWorkerPartial = calls.length;
+    const workerPartial = await page.evaluate(async () => {
+      const response = await EPhoneNovelBackgroundHTTP.request("/background-partial", { method: "POST", body: "one-request" },
+        () => { throw new Error("Unexpected fallback"); });
+      const result = await EPhoneNovelStream.read(response, { waitForEOF: true });
+      return { raw: result.raw, partial: result.partial, end: response.ephoneReceiveDiagnostics.end };
+    });
+    assert.deepEqual(workerPartial, { raw: prefix, partial: true, end: "http_eof" });
+    assert.equal(calls.length, beforeWorkerPartial + 1);
+    const beforeWorkerStop = calls.length;
+    await page.evaluate(() => {
+      const controller = new AbortController();
+      window.stopBackground = () => controller.abort();
+      window.backgroundStop = EPhoneNovelBackgroundHTTP.request("/background-stop",
+        { method: "POST", body: "one-request", signal: controller.signal }, () => { throw new Error("Unexpected fallback"); })
+        .then(response => EPhoneNovelStream.read(response, { waitForEOF: true }))
+        .then(result => result.aborted, error => error.name === "AbortError");
+    });
+    await waitForRequest(beforeWorkerStop);
+    assert.equal(await page.evaluate(() => { window.stopBackground(); return window.backgroundStop; }), true);
+    const stopDeadline = Date.now() + 3000;
+    while (!calls.at(-1).prematureClose && Date.now() < stopDeadline) await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(calls.at(-1).prematureClose, true, "explicit stop cancels the original background HTTP connection");
+    assert.equal(calls.length, beforeWorkerStop + 1);
     assert.ok(calls.every(call => call.body === "one-request" || ["/http-error", "/abort"].includes(call.url)));
     await page.evaluate(() => EPhoneNovelStream.releaseCompleted());
-    console.log("PASS: native browser HTTP complete/SSE reset/JSON reset, exact arrived prose retention, eight repeated requests, HTTP errors, abort, no retries and local/redirect-policy exclusions");
+    console.log("PASS: native browser XHR recovery and exclusions, independent worker HTTP across a frozen page, incomplete response recovery, explicit cancellation and one request per generation");
   } finally { await browser.close(); for (const socket of sockets) socket.destroy(); await new Promise(resolve => server.close(resolve)); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

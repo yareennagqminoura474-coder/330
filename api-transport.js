@@ -4,10 +4,15 @@
   const relayOrigin = "https://ephone-gcli-proxy.yareennagqminoura474.workers.dev";
   const browserFetch = root.fetch.bind(root);
   const nativeFetch = (input, options = {}) => {
-    if (!("ephoneReceiveMode" in options)) return browserFetch(input, options);
-    const { ephoneReceiveMode, ...transport } = options;
-    if (ephoneReceiveMode === "xhr" && root.EPhoneStreamHTTP?.canUse(input, transport)) return root.EPhoneStreamHTTP.request(input, transport);
-    return browserFetch(input, transport);
+    if (!("ephoneReceiveMode" in options) && !("ephoneNovelBackground" in options)) return browserFetch(input, options);
+    const { ephoneReceiveMode, ephoneNovelBackground, ...transport } = options;
+    const direct = () => ephoneReceiveMode === "xhr" && root.EPhoneStreamHTTP?.canUse(input, transport)
+      ? root.EPhoneStreamHTTP.request(input, transport) : browserFetch(input, transport);
+    const background = root.EPhoneNovelBackgroundHTTP;
+    if (ephoneNovelBackground && background?.canUse(input, transport)) {
+      return background.request(input, { ...transport, ephoneReceiveMode }, direct);
+    }
+    return direct();
   };
   let adapter, row = { id: "api-transport", routes: {}, token: "" }, queue = Promise.resolve();
   // This script is loaded before third-party scripts. Keep setup credentials in
@@ -122,7 +127,7 @@
     if (!adapter || !base(url.href) || row.routes[base(url.href)] !== "relay") {
       if (!official) return nativeFetch(input, options);
       const { ephoneReceiveMode, ...transport } = options;
-      return browserFetch(url.href, { ...transport, method, headers: official.headers, redirect: "error", credentials: "omit", referrerPolicy: "no-referrer" });
+      return nativeFetch(url.href, { ...transport, method, headers: official.headers, redirect: "error", credentials: "omit", referrerPolicy: "no-referrer" });
     }
     if (!/^[a-f0-9]{64}$/i.test(row.token || "")) throw new Error("已选择中转，但缺少中转授权码。请在 API 设置粘贴原中转完整链接或 64 位授权码；本次未直连或重发。");
     if (url.protocol !== "https:" || url.username || url.password) throw new Error("中转只支持无嵌入凭据的 HTTPS API 地址。");

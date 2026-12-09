@@ -14,6 +14,16 @@ function controlled(type = "text/event-stream") {
 }
 const delta = (text) => ({ choices: [{ index: 0, delta: { content: text }, finish_reason: null }] });
 (async () => {
+  const hiddenPage = new EventTarget();
+  hiddenPage.hidden = true;
+  const background = controlled();
+  const resumed = core.read(background.response, { waitForEOF: true, idleBeforeMs: 30, idleDuringMs: 30, idlePage: hiddenPage });
+  await new Promise(resolve => setTimeout(resolve, 70));
+  hiddenPage.hidden = false;
+  hiddenPage.dispatchEvent(new Event("visibilitychange"));
+  background.push(event(delta("从后台回来的正文")) + done);
+  background.close();
+  assert.equal((await resumed).raw, "从后台回来的正文");
   // The screenshot's failure: the gateway sends only a fragment then DONE and
   // clean EOF. Retain it byte-for-byte and do not invent a model stop reason.
   const earlyBody = '<novel_title>去看看吧</novel_title><novel_content>他拿出了一本刚刚';
