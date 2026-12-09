@@ -49996,12 +49996,12 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
   window[_0x3ce505(0x163d)] = _0x526170;
   async function _0x5ac8e8() {
     const _0x2a536c = _0x3ce505;
-    if (!window["streamSaver"] || typeof JSZip === "undefined") {
+    if ((!window.streamSaver && !window.EPhoneAndroidDownloads.connected) || typeof JSZip === "undefined") {
       await _0x1e5953("库加载失败", _0x2a536c(0x13e9));
       return;
     }
     await _0x1e5953(_0x2a536c(0x6db), _0x2a536c(0x16c3));
-    const _0x4cc578 = streamSaver["createWriteStream"](
+    const _0x4cc578 = window.EPhoneAndroidDownloads.createWriteStream(
         _0x2a536c(0xc5b) +
           new Date()[_0x2a536c(0xba3)]()[_0x2a536c(0xe78)]("T")[0x0] +
           _0x2a536c(0x3c0),
@@ -50136,12 +50136,12 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
   }
   async function _0x31eaaa() {
     const _0x37dfad = _0x3ce505;
-    if (!window["streamSaver"]) {
+    if (!window.streamSaver && !window.EPhoneAndroidDownloads.connected) {
       alert(_0x37dfad(0x861));
       return;
     }
     await _0x1e5953(_0x37dfad(0x182e), _0x37dfad(0xfa3));
-    const _0x58cd12 = streamSaver[_0x37dfad(0x1035)](
+    const _0x58cd12 = window.EPhoneAndroidDownloads.createWriteStream(
         _0x37dfad(0x11c0) +
           new Date()[_0x37dfad(0xba3)]()[_0x37dfad(0xe78)]("T")[0x0] +
           _0x37dfad(0x9eb),
@@ -50921,7 +50921,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     }
     await _0x1e5953(_0x341d18(0x623), _0x341d18(0x1889));
     try {
-      const _0x367b49 = streamSaver[_0x341d18(0x1035)](
+      const _0x367b49 = window.EPhoneAndroidDownloads.createWriteStream(
           _0x341d18(0x2b8) + Date[_0x341d18(0x902)]() + ".zip",
         ),
         _0x289829 = _0x13c5d0[_0x341d18(0x121)]({
