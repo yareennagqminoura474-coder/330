@@ -1,7 +1,7 @@
 const version = new URL(self.location.href).search;
 importScripts("./api-stream-http.js" + version);
 
-self.addEventListener("connect", ({ ports: [port] }) => {
+function receive(port) {
   const controller = new AbortController();
   let started = false, response;
   port.onmessage = async ({ data }) => {
@@ -33,4 +33,7 @@ self.addEventListener("connect", ({ ports: [port] }) => {
     } finally { port.close(); }
   };
   port.postMessage({ type: "ready" });
-});
+}
+
+if ("onconnect" in self) self.addEventListener("connect", ({ ports }) => receive(ports[0]));
+else receive(self);

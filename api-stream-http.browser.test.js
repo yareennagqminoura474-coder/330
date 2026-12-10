@@ -95,6 +95,11 @@ const { chromium } = require("playwright-core");
     assert.deepEqual(await page.evaluate(() => window.backgroundOutput), { raw: prefix + tail, partial: false, transport: "background worker", end: "http_eof" });
     assert.equal(calls.length, beforeBackground + 1);
     assert.equal(calls.at(-1).prematureClose, false);
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "userAgent", { value: navigator.userAgent + " EphoneAndroid/1.0.1" });
+      Object.defineProperty(window, "SharedWorker", { value: undefined });
+      if (!EPhoneNovelBackgroundHTTP.canUse("https://api.example/v1/chat/completions", { method: "POST", body: "{}" })) throw new Error("Android worker unavailable");
+    });
     const beforeWorkerPartial = calls.length;
     const workerPartial = await page.evaluate(async () => {
       const response = await EPhoneNovelBackgroundHTTP.request("/background-partial", { method: "POST", body: "one-request" },

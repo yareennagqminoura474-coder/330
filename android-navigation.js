@@ -53,7 +53,37 @@
   window.EPhoneAndroidNavigation = Object.freeze({ goBack, recordScreen });
   const refresh = document.getElementById("android-refresh");
   refresh.hidden = false;
-  refresh.onclick = () => {
-    if (window.confirm("重新加载 Ephone 会结束当前页面中的操作。")) window.location.reload();
+  const status = document.getElementById("android-update-status");
+  const current = document.getElementById("app-version-badge").textContent.trim();
+  refresh.onclick = async () => {
+    refresh.disabled = true;
+    status.hidden = false;
+    status.textContent = "正在检查线上版本…";
+    try {
+      const probe = new URL("./sw.js", location.href);
+      probe.searchParams.set("check", Date.now());
+      const response = await fetch(probe, { cache: "no-store", signal: AbortSignal.timeout(15000) });
+      if (!response.ok) throw new Error();
+      const version = (await response.text()).match(/^const CACHE_VERSION = "(v[\d.]+)";/m)?.[1];
+      if (!version) throw new Error();
+      if (current.localeCompare(version, "en", { numeric: true }) >= 0) {
+        status.textContent = "当前已是最新版本 " + current;
+        return;
+      }
+      status.textContent = "发现新版本 " + version;
+      if (window.isPersonaSpaceBusy?.()) {
+        status.textContent += "。请等当前任务完成后再更新。";
+        return;
+      }
+      if (window.confirm("更新到 " + version + "？页面将重新打开，请先保存正在编辑的内容。")) {
+        const url = new URL(location.href);
+        url.searchParams.set("appVersion", version);
+        location.replace(url.href);
+      }
+    } catch {
+      status.textContent = "暂时无法检查更新，请联网后重试。当前版本 " + current;
+    } finally {
+      refresh.disabled = false;
+    }
   };
 })();

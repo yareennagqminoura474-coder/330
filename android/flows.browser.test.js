@@ -72,6 +72,21 @@ test("Android navigation and web ZIP restore use the normal app controls", async
 
     await page.evaluate(() => window.showScreen("api-settings-screen"));
     await waitVisible(page, "#android-refresh");
+    const check = page.locator("#android-refresh");
+    const status = page.locator("#android-update-status");
+    const probe = "**/sw.js?check=*";
+    await check.click();
+    await status.filter({ hasText: "当前已是最新版本" }).waitFor();
+    await page.route(probe, route => route.fulfill({ body: 'const CACHE_VERSION = "v9.0.0";' }));
+    await page.evaluate(() => { window.savedBusy = window.isPersonaSpaceBusy; window.isPersonaSpaceBusy = () => true; });
+    await check.click();
+    await status.filter({ hasText: "请等当前任务完成" }).waitFor();
+    await page.evaluate(() => { window.isPersonaSpaceBusy = window.savedBusy; });
+    await page.unroute(probe);
+    await page.route(probe, route => route.abort());
+    await check.click();
+    await status.filter({ hasText: "暂时无法检查更新" }).waitFor();
+    await page.unroute(probe);
     const input = page.locator("#import-data-input");
     assert.match(await input.getAttribute("accept"), /\.zip/);
     const data = [
@@ -111,6 +126,12 @@ test("Android navigation and web ZIP restore use the normal app controls", async
     await waitVisible(page, "#custom-modal-overlay.visible");
     assert.match(await page.locator("#custom-modal-body").innerText(), /备份分片缺失/);
     assert.equal(await page.locator("#import-options-modal").isVisible(), false);
+    await page.locator("#custom-modal-confirm").click();
+    await page.route(probe, route => route.fulfill({ body: 'const CACHE_VERSION = "v9.0.0";' }));
+    page.once("dialog", dialog => dialog.accept());
+    await Promise.all([page.waitForURL("**/?appVersion=v9.0.0"), check.click()]);
+    await page.waitForFunction(() => window.ephoneAppReady);
+    assert.equal(await page.evaluate(async () => (await window.db.grStories.get(20)).title), "备份小说");
   } finally {
     if (browser) await browser.close();
     await new Promise(resolve => app.close(resolve));

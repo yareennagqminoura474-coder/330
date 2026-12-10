@@ -4,8 +4,11 @@
   const workerURL = new URL("./novel-background-worker.js" + script.search, script);
   const activeWorkers = new Set();
 
+  const useDedicatedWorker = () => typeof root.SharedWorker !== "function" &&
+    root.navigator.userAgent.includes(" EphoneAndroid/") && typeof root.Worker === "function";
+
   function canUse(input, options) {
-    if (!root.navigator.serviceWorker?.controller || typeof root.SharedWorker !== "function" ||
+    if ((!root.navigator.serviceWorker?.controller || typeof root.SharedWorker !== "function") && !useDedicatedWorker() ||
         typeof root.TransformStream !== "function" || options.targetAddressSpace ||
         typeof input !== "string" && !(input instanceof URL) ||
         options.mode === "no-cors" || typeof options.body !== "string" ||
@@ -24,9 +27,11 @@
     return new Promise((resolve, reject) => {
       if (signal?.aborted) { reject(signal.reason); return; }
       let worker;
-      try { worker = new SharedWorker(workerURL); } catch { resolve(Promise.resolve().then(fallback)); return; }
+      const dedicated = useDedicatedWorker();
+      try { worker = dedicated ? new Worker(workerURL) : new SharedWorker(workerURL); }
+      catch { resolve(Promise.resolve().then(fallback)); return; }
       activeWorkers.add(worker);
-      const { port } = worker;
+      const port = dedicated ? worker : worker.port;
       const diagnostics = { transport: "background worker", end: "receiving", cancelledBy: "" };
       let sent = false, finished = false, response, writer, probe;
       let writes = Promise.resolve();
@@ -42,7 +47,8 @@
         clearInterval(watchdog);
         document.removeEventListener("visibilitychange", checkWorker);
         signal?.removeEventListener("abort", stop);
-        port.close();
+        if (dedicated) worker.terminate();
+        else port.close();
         activeWorkers.delete(worker);
       };
       function finish(error, received = {}) {
