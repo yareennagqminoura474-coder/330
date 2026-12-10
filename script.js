@@ -55296,10 +55296,15 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
   function saveDirectionDraft(id, changes) {
     _0x24f906.grStories.update(id, changes).catch(error => alert("剧情方向草稿未能保存：" + error.message));
   }
+  function pendingNovelDirection(story) {
+    if (typeof story.unsentDirection === "string") return story.unsentDirection;
+    const legacy = story.directionDraft || "";
+    return legacy.trim() === (story.chapters?.at(-1)?.generationDirection || "").trim() ? "" : legacy;
+  }
   document.addEventListener("input", event => {
     const field = event.target;
     if (field.id === "gr-direction-input" && _ephoneNovelReaderIsCurrent(_0x5576d5.activeStoryId))
-      saveDirectionDraft(_0x5576d5.activeStoryId, { directionDraft: field.value });
+      saveDirectionDraft(_0x5576d5.activeStoryId, { unsentDirection: field.value });
     if (field.id === "gr-rewrite-description" && _ephoneNovelRewriteStory === _0x5576d5.activeStoryId) {
       document.getElementById("gr-rewrite-described").disabled = !field.value.trim();
       saveDirectionDraft(_ephoneNovelRewriteStory, { rewriteDraft: { key: field.dataset.chapter, base: field.dataset.base, text: field.value } });
@@ -55898,7 +55903,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     const directionInput = document.getElementById("gr-direction-input");
     if (directionInput && directionInput.dataset.book !== String(_0x154236)) {
       directionInput.dataset.book = String(_0x154236);
-      directionInput.value = _0x32ce26.directionDraft ?? _0x32ce26.chapters?.at(-1)?.generationDirection ?? "";
+      directionInput.value = pendingNovelDirection(_0x32ce26);
     }
     const preview = options.preview ?? (_0x29d7a8 !== undefined && previewStoryId === _0x154236);
     if (options.preview === false) returnPoint = null;
@@ -56488,7 +56493,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
             return chapter.readingId !== old.readingId || chapter.title !== old.title || chapter.content !== old.content || chapter.summary !== old.summary || chapter.summaryStale !== old.summaryStale;
           }))) throw new Error("前文章节已变化，请重新预览本次输入。");
       const chapters = rewrite || continuation ? originalChapters.slice(0, -1) : originalChapters;
-      const direction = rewrite ? (rewriteDirection === undefined ? story.chapters?.at(-1)?.generationDirection || "" : rewriteDirection) : inputDirection || continuation?.chapter.generationDirection || "";
+      const direction = rewrite ? (rewriteDirection ?? story.chapters?.at(-1)?.generationDirection ?? "") : previewChoice?.direction ?? (inputDirection || continuation?.chapter.generationDirection || "");
       api = story.settings?.generationApi === "secondary" ? "secondary" : "primary";
       _0x5576d5.api = api;
       _0x5576d5.previewChapterIndex = chapters.length;
@@ -56526,12 +56531,22 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       const useStream = story.settings?.streamOutput !== false;
       const previous = chapters.at(-1);
       const material = previewChoice?.material || await _ephoneNovelMaterial(story, personaDb);
-      const { prompt, writingInstruction, target } = _ephoneComposeNovelPrompt(story, chapters, previewChoice?.direction ?? direction, continuation, material, previewChoice?.modes);
+      const { prompt, writingInstruction, target } = _ephoneComposeNovelPrompt(story, chapters, direction, continuation, material, previewChoice?.modes);
       requestDetails = { targetWords: target, stream: useStream, outputLimit: null, stopConfigured: false, mode: continuation ? "complete_chapter" : rewrite ? "rewrite" : "new_chapter" };
       // Observe the body after payload protection. Never include the URL,
       // authorization headers or connection settings in this local snapshot.
       // This observer neither changes the payload nor sends another request.
       const requestAudit = { sent(body) { requestDetails.body = typeof body === "string" ? body : JSON.stringify(body); } };
+      controller.signal.throwIfAborted();
+      await stories.where(":id").equals(storyId).modify(book => {
+        book.lastSubmittedDirection = direction;
+        const draft = pendingNovelDirection(book);
+        book.unsentDirection = !rewrite && draft.trim() === direction ? "" : draft;
+        delete book.directionDraft;
+      });
+      const directionField = document.getElementById("gr-direction-input");
+      if (!rewrite && directionField.dataset.book === String(storyId) && directionField.value.trim() === direction)
+        directionField.value = "";
       controller.signal.throwIfAborted();
       _0x5576d5.phase = "等待模型返回正文";
       _ephoneSyncNovelControls();
@@ -56853,6 +56868,18 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     if (!localDialog.open) localDialog.showModal();
   }
   document.getElementById("gr-local-close").onclick = () => localDialog.close();
+  document.getElementById("gr-previous-direction").onclick = async () => {
+    const id = _0x5576d5.activeStoryId;
+    const story = await _0x24f906.grStories.get(id);
+    if (!story || !_ephoneNovelReaderIsCurrent(id)) return;
+    showReaderDialog("上一轮提示词");
+    const text = document.createElement("p");
+    text.style.whiteSpace = "pre-wrap";
+    text.style.overflowWrap = "anywhere";
+    const last = story.lastSubmittedDirection ?? story.chapters?.at(-1)?.generationDirection;
+    text.textContent = last || (story.lastSubmittedDirection == null && !story.chapters?.length ? "这本书还没有生成记录。" : "上一轮没有填写剧情走向。");
+    localBody.append(text);
+  };
   localDialog.addEventListener("close", () => localBody.replaceChildren());
   function syncReadingActions(id) {
     if (returnPoint?.id !== id) returnPoint = null;

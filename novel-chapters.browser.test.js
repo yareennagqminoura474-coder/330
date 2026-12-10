@@ -27,14 +27,14 @@ const { chromium } = require("playwright-core"), core = require("./novel-chapter
     const seed = [
       { title: "旧的一章", content: "ORIGINAL_FIRST_BODY。\n这是原来的第一章。", summary: "STALE_FIRST_SUMMARY", timestamp: 1 },
       { title: "要删的中间章", content: "DELETED_MIDDLE_BODY。", summary: "DELETED_MIDDLE_SUMMARY", timestamp: 2 },
-      { title: "保留的末章", content: "RETAINED_TAIL_BODY。", summary: "RETAINED_TAIL_SUMMARY", timestamp: 3 }
+      { title: "保留的末章", content: "RETAINED_TAIL_BODY。", summary: "RETAINED_TAIL_SUMMARY", timestamp: 3, generationDirection: "旧版用过的方向" }
     ];
     const id = await page.evaluate(async chapters => {
       const config = await window.db.apiConfig.get("main") || { id: "main" };
       await window.db.apiConfig.put({ ...config, proxyUrl: "https://chapter-test.invalid/v1", apiKey: "fake-test", model: "fake-novel-model" });
       await window.db.chats.put({ id: "chapter-role", name: "林澈", settings: { aiPersona: "成年教师，有独立生活。", myPersona: "成年同事。", myNickname: "我" }, history: [] });
       const authorId = await window.db.grAuthors.add({ name: "章节测试作者", style: "自然" });
-      return window.db.grStories.add({ title: "章节管理", authorId, settings: { charIds: ["chapter-role"], bookIds: [], outputLength: 5000, generationApi: "primary", streamOutput: true }, chapters, lastUpdated: Date.now() });
+      return window.db.grStories.add({ title: "章节管理", authorId, directionDraft: "旧版用过的方向", settings: { charIds: ["chapter-role"], bookIds: [], outputLength: 5000, generationApi: "primary", streamOutput: true }, chapters, lastUpdated: Date.now() });
     }, seed);
     const story = () => page.evaluate(id => window.db.grStories.get(id), id);
     const open = async () => { await page.evaluate(() => window.openGreenRiverScreen()); await page.locator("#gr-book-list .gr-book-card").filter({ hasText: "章节管理" }).click(); await page.waitForSelector("#gr-reader-screen.active"); };
@@ -62,8 +62,14 @@ const { chromium } = require("playwright-core"), core = require("./novel-chapter
     const prompt = JSON.stringify(calls[0]); assert.match(prompt, /EDITED_FIRST_BODY_ONLY/); assert.doesNotMatch(prompt, /STALE_FIRST_SUMMARY|ORIGINAL_FIRST_BODY/);
     await pending.fulfill({ contentType: "application/json", body: JSON.stringify({ choices: [{ message: { content: '<novel_title>虚构的浮世辉光</novel_title><novel_content>' + generated + '</novel_content><novel_summary>他们决定把话说清楚。</novel_summary>' }, finish_reason: "stop" }] }) }); pending = null;
     await until(async () => (await story()).chapters.length === 4 && !await page.locator("#gr-generate-btn").isDisabled(), "generation not committed");
-    assert.equal(await page.locator("#gr-direction-input").inputValue(), "留下钥匙再走");
+    assert.equal(await page.locator("#gr-direction-input").inputValue(), "");
+    assert.equal((await story()).lastSubmittedDirection, "留下钥匙再走");
     assert.equal((await story()).chapters.at(-1).title, "这回让我把话说完。"); assert.equal((await story()).chapters.at(-1).wordCount, core.count(generated));
+    await page.locator("#gr-previous-direction").click();
+    await page.waitForSelector("#gr-local-reader-dialog[open]");
+    assert.equal(await page.locator("#gr-local-body").innerText(), "留下钥匙再走");
+    await page.locator("#gr-local-close").click();
+    assert.equal(calls.length, 1);
     await page.evaluate(() => window.closeChapterList()); await catalog();
     await page.locator(".gr-sidebar-item").first().click();
     await until(() => page.locator("#gr-reader-content .gr-chapter-text").textContent().then(text => text.includes("EDITED_FIRST_BODY_ONLY")), "selected first chapter not rendered");
@@ -79,7 +85,8 @@ const { chromium } = require("playwright-core"), core = require("./novel-chapter
     assert.equal((await story()).lastGeneration.chapterIndex, 2); assert.equal(await page.locator(".gr-sidebar-item").count(), 3);
     await page.screenshot({ path: path.join(require("node:os").tmpdir(), "ephone-novel-chapter-catalog-mobile.png") });
     await ready(); await open();
-    assert.equal(await page.locator("#gr-direction-input").inputValue(), "留下钥匙再走");
+    assert.equal(await page.locator("#gr-direction-input").inputValue(), "");
+    assert.equal((await story()).lastSubmittedDirection, "留下钥匙再走");
     await catalog();
     assert.deepEqual(await page.locator(".gr-catalog-count").allTextContents(), [edited, seed[2].content, generated].map(body => core.count(body).toLocaleString() + " 字"));
     await page.locator(".gr-catalog-edit").first().click(); await page.waitForSelector("#gr-chapter-edit-modal.visible");
@@ -163,6 +170,8 @@ const { chromium } = require("playwright-core"), core = require("./novel-chapter
     assert.equal((await story()).chapters.length, 3);
     await page.locator("#gr-input-preview-send").click();
     await until(() => !!pending, "continuation not sent");
+    assert.doesNotMatch(JSON.stringify(calls.at(-1).messages), /留下钥匙再走|旧版用过的方向/);
+    assert.equal((await story()).lastSubmittedDirection, "");
     assert.equal(calls.at(-1).messages.reduce((sum, message) => sum + message.content.length, 0), previewSize);
     assert.ok(!calls.at(-1).messages[0].content.includes("# 上一章完整正文"));
     assert.match(JSON.stringify(calls.at(-1)), /本作品少用的句式.*这回让我把话说完/);
