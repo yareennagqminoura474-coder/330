@@ -4,6 +4,12 @@
             -webkit-text-size-adjust: 100%;
             height: 100%; 
         }
+        @media (pointer: coarse) {
+            html {
+                -webkit-text-size-adjust: 108%;
+                text-size-adjust: 108%;
+            }
+        }
         body {
             margin: 0;
             font-family: 'bulangni', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
