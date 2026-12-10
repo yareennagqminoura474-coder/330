@@ -18750,6 +18750,11 @@ body:has(#phone-screen.dark-mode) #gr-notebook .gr-text-btn { color: #afd4c1; }
 .gr-local-head { display:flex; align-items:center; justify-content:space-between; }
 .gr-local-head h3 { margin: 0; }
 #gr-local-body { display:grid; gap:.65rem; padding-top:.7rem; }
+.gr-similarity-panes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.85rem; }
+.gr-similarity-panes section { min-width:0; overflow-wrap:anywhere; }
+.gr-similarity-panes p { max-height:34dvh; overflow-y:auto; white-space:pre-wrap; line-height:1.65; margin:.45rem 0; }
+.gr-similarity-nav:not([hidden]) { display:flex; justify-content:space-between; }
+@media (max-width:350px) { .gr-similarity-panes { grid-template-columns:1fr; } }
 #gr-local-body :is(input,select,textarea) { display:block; width:100%; box-sizing:border-box; font:inherit; padding:.55rem; color:inherit; background:var(--gr-bg, white); border:1px solid var(--gr-border,#bbb); border-radius:6px; }
 #gr-local-body textarea { min-height:8rem; user-select:text; }
 #gr-local-body div > button { display:block; white-space:pre-wrap; text-align:left; width:100%; border-bottom:1px solid var(--gr-border); }

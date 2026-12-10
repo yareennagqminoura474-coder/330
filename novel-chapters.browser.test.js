@@ -25,8 +25,8 @@ const { chromium } = require("playwright-core"), core = require("./novel-chapter
     const ready = async () => { await page.reload({ waitUntil: "domcontentloaded" }); await page.waitForFunction(() => window.ephoneAppReady); };
     await page.goto(origin, { waitUntil: "domcontentloaded" }); await page.waitForFunction(() => window.ephoneAppReady); await page.locator("#update-notice-dismiss-btn").click();
     const seed = [
-      { title: "旧的一章", content: "ORIGINAL_FIRST_BODY。\n这是原来的第一章。", summary: "STALE_FIRST_SUMMARY", timestamp: 1 },
-      { title: "要删的中间章", content: "DELETED_MIDDLE_BODY。", summary: "DELETED_MIDDLE_SUMMARY", timestamp: 2 },
+      { title: "旧的一章", content: "ORIGINAL_FIRST_BODY。\n这是原来的第一章。\n她把门边的旧雨伞轻轻放下。", summary: "STALE_FIRST_SUMMARY", timestamp: 1 },
+      { title: "要删的中间章", content: "DELETED_MIDDLE_BODY。\n她把门边的旧雨伞慢慢放下。", summary: "DELETED_MIDDLE_SUMMARY", timestamp: 2 },
       { title: "保留的末章", content: "RETAINED_TAIL_BODY。", summary: "RETAINED_TAIL_SUMMARY", timestamp: 3, generationDirection: "旧版用过的方向" }
     ];
     const id = await page.evaluate(async chapters => {
@@ -41,6 +41,26 @@ const { chromium } = require("playwright-core"), core = require("./novel-chapter
     const catalog = async () => { await page.evaluate(() => window.openChapterList()); await page.waitForSelector("#gr-chapter-sidebar.visible"); };
     await ready(); await open();
     assert.equal(await page.locator("#gr-direction-input").inputValue(), "");
+    await catalog();
+    const oldBody = await page.locator(".gr-chapter-text").elementHandle();
+    await page.locator(".gr-sidebar-item").first().click();
+    await page.waitForFunction(node => !node.isConnected, oldBody);
+    await page.evaluate(() => {
+      const node = document.querySelector(".gr-chapter-text").firstChild;
+      const range = document.createRange();
+      range.setStart(node, node.textContent.indexOf("她把门边"));
+      range.setEnd(node, node.length);
+      window.getSelection().removeAllRanges();
+      window.getSelection().addRange(range);
+    });
+    await page.locator("#gr-find-similar").click();
+    const panes = page.locator(".gr-similarity-panes section");
+    await panes.last().waitFor();
+    assert.match(await panes.first().innerText(), /轻轻放下/);
+    assert.match(await panes.last().innerText(), /第 2 章.*要删的中间章/s);
+    assert.match(await panes.last().innerText(), /慢慢放下/);
+    assert.equal(calls.length, 0);
+    await page.locator("#gr-local-close").click();
     await catalog();
     assert.deepEqual(await page.locator(".gr-catalog-count").allTextContents(), seed.map(ch => core.count(ch.content).toLocaleString() + " 字"));
     await page.locator(".gr-catalog-edit").first().click(); await page.waitForSelector("#gr-chapter-edit-modal.visible");

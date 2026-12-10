@@ -56886,6 +56886,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     document.getElementById("gr-search-return").hidden = !returnPoint;
     document.getElementById("gr-quote-note").hidden = !selectedExcerpt;
     document.getElementById("gr-mark-syntax").hidden = !selectedExcerpt;
+    document.getElementById("gr-find-similar").hidden = !selectedExcerpt;
     document.getElementById("gr-avoid-excerpt").hidden = !selectedExcerpt;
     document.getElementById("gr-interrupt-scene").hidden = !selectedExcerpt;
     document.getElementById("gr-reading-actions").hidden = !selectedExcerpt && !returnPoint;
@@ -56909,6 +56910,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     syncReadingActions(_0x5576d5.activeStoryId);
   });
   for (const [id, action] of [
+    ["gr-find-similar", compareNovelPassages],
     ["gr-mark-syntax", markSyntax],
     ["gr-quote-note", source => openPlotNotebook(source)],
     ["gr-avoid-excerpt", source => openPlotNotebook(source, "avoid")],
@@ -56925,6 +56927,59 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       const { range, ...excerpt } = source;
       Promise.resolve(action(excerpt, range)).catch(error => alert(error.message));
     };
+  }
+  async function compareNovelPassages(source) {
+    const state = _ephoneNovelReaderChapter;
+    if (!state) return;
+    showReaderDialog("找相似段落");
+    const status = document.createElement("p");
+    status.setAttribute("role", "status");
+    status.textContent = "正在本书中查找…";
+    localBody.append(status);
+    const active = () => localDialog.open && status.isConnected && _ephoneNovelReaderChapter === state;
+    const story = await _0x24f906.grStories.get(state.storyId);
+    if (!active()) return;
+    if (!story || JSON.stringify(story.chapters?.[state.index]) !== state.chapter) {
+      status.textContent = "章节已变化，请重新选中正文。";
+      return;
+    }
+    const { matches, tooShort } = await window.EPhoneNovelSimilarity.find(story.chapters, state.index, source, active);
+    if (!active()) return;
+    if (!matches.length) {
+      status.textContent = tooShort ? "请至少选中四个文字或数字，再查找相似段落。" : "在本书的其他段落里没有找到措辞相近的原文。";
+      return;
+    }
+    const panes = document.createElement("div");
+    panes.className = "gr-similarity-panes";
+    function pane(label, text) {
+      const section = document.createElement("section"), title = document.createElement("strong"), quote = document.createElement("p");
+      title.textContent = label;
+      quote.textContent = text;
+      section.append(title, quote);
+      panes.append(section);
+      return { title, quote };
+    }
+    pane("你的选段", source.quote);
+    const other = pane("", "");
+    const nav = document.createElement("nav");
+    nav.className = "gr-similarity-nav";
+    let pos = 0;
+    const prev = readerButton("上一处", () => render(pos - 1));
+    const next = readerButton("下一处", () => render(pos + 1));
+    nav.append(prev, next);
+    localBody.append(panes, nav);
+    nav.hidden = matches.length === 1;
+    function render(index) {
+      pos = index;
+      const hit = matches[index];
+      other.title.textContent = "第 " + (hit.chapter + 1) + " 章" + (hit.title ? " · " + hit.title : "");
+      other.quote.textContent = hit.text;
+      other.quote.scrollTop = 0;
+      status.textContent = "相似段落 " + (pos + 1) + " / " + matches.length;
+      prev.disabled = pos === 0;
+      next.disabled = pos === matches.length - 1;
+    }
+    render(0);
   }
   async function markSyntax(source, range) {
     const state = _ephoneNovelReaderChapter;
