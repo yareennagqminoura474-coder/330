@@ -13,7 +13,7 @@ const { chromium } = require("playwright-core");
   const calls = [], errors = [], dialogs = [], held = []; let failPrimary = false, upstreamFailure = false, invalidPrimary = "", responseFormat = "json", lengthReason = false, holdPrimary = false, serial = 0, shortSse = false, completionText = "";
   let memoryMode = 'ok';
   const shortRaw = "<novel_title>一起去旧书店吧</novel_title><novel_content>他拿出了一本刚刚";
-  const chapter = (n) => ({ title: "第" + n + "章 <约定>", content: "完整小说正文" + n + "：\n" + (n === 1 ? "陈安正在整理书架。" : n === 2 ? "林澈把旧书摆上柜台。" : "") + "日常散步和整理旧书的完整细节。".repeat(80) + '\n<约定>照旧。<img src=x onerror="window.__greenRiverInjected=true">' + "CHAPTER_END_" + n + "，数学符号（$\\in$ 与 $\\notin$）。", summary: "本章总结" + n + '：</textarea><img src=x onerror="window.__greenRiverInjected=true">' });
+  const chapter = (n) => ({ title: "第" + n + "章 <约定>", content: "完整小说正文" + n + "：\n" + (n === 1 ? "陈安正在整理书架。" : n === 2 ? "林澈把旧书摆上柜台。" : "") + "日常散步和整理旧书的完整细节。".repeat(80) + '\n<约定>照旧。<img src=x onerror="window.__greenRiverInjected=true">' + "CHAPTER_END_" + n + "，数学符号（$\\in$ 与 $\\notin$）。", summary: "本章总结" + n + '：</textarea><img src=x onerror="window.__greenRiverInjected=true">' + (n === 1 ? "\n【近况｜陈安｜书架】正在等一块新隔板。\n【近况｜许婶｜行李】拉杆送去维修了。" : "") });
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: "block" });
     page.on("pageerror", (error) => errors.push(error.message)); page.on("dialog", (dialog) => { dialogs.push(dialog.message()); return dialog.accept(); });
@@ -185,6 +185,9 @@ const { chromium } = require("playwright-core");
     for (const marker of ["NEW_MENTOR_PROFILE", "NEW_PLAYER_PROFILE", "FULL_NPC_PROFILE", "RELATION_ONLY_DIRECTORY", "SELECTED_GROUP_MEMORY", "FULL_HISTORY_TAIL"]) assert.ok(firstPrompt.includes(marker), "novel must include " + marker);
     assert.doesNotMatch(firstPrompt, /OUTSIDER_NOT_SELECTED/);
     await generate("接着一起整理旧书。"); assert.equal(calls.length, 2); assert.equal(calls.at(-1).primary, true);
+    assert.match(calls.at(-1).prompt, /本场可能接得上的旧事/);
+    assert.match(calls.at(-1).prompt, /正在等一块新隔板/);
+    assert.doesNotMatch(calls.at(-1).prompt, /拉杆送去维修了/);
     assert.match(calls.at(-1).prompt, /从上一章留下的实际状态继续/);
     assert.match(calls.at(-1).prompt, /至少留下一个具体变化/);
     assert.match(calls.at(-1).prompt, /已发生的变化、已写过的桥段、仍待兑现的线索、章末状态/);

@@ -173,3 +173,18 @@ for (const target of [5, 6, 7, 8, 9, 7]) {
   assert.equal(result.included.has(avoidNote.id), applies);
 }
 console.log("PASS: canonical personas, relations, selected full memory/history, immutable archives, shared-persona deduplication and chapter/alias continuity lookup with deletion and rewrite boundaries");
+
+const life = [
+  { content: "安安把伞交给妹妹。", summary: "傍晚到了。\n【近况｜陈安｜修伞】只修好了一根伞骨。\n【相处｜陈安、阿宁｜借伞】妹妹会先问他的意见。\n【未答｜阿宁、陈安｜缺席】妹妹问他昨天为什么缺席，他没有答。\n【近况｜店长｜面试】收到二面通知。" },
+  { content: "他们回到门口。", summary: "已到家。\n【近况｜陈安｜修伞】伞修好交还了。\n【未答｜阿宁、陈安｜缺席】已结" }
+];
+const cast = [{ name: "陈安", aliases: ["安安"] }];
+const activeThreads = core.characterThreads(life, cast, "跟着安安", "阿宁也到了。");
+assert.match(activeThreads, /伞修好交还了/);
+assert.match(activeThreads, /妹妹会先问/);
+assert.doesNotMatch(activeThreads, /缺席|店长|只修好/);
+assert.doesNotMatch(core.characterThreads(life, cast, "安安", ""), /妹妹会先问/);
+assert.match(core.characterThreads(life.slice(0, 1), cast, "安安和阿宁", ""), /没有答/);
+assert.match(core.characterThreads([life[0], { ...life[1], summaryStale: true }], cast, "安安", ""), /只修好了/);
+assert.doesNotMatch(core.recap(life), /二面通知|【近况/);
+assert.match(core.recap(life), /傍晚到了/);

@@ -177,13 +177,62 @@
       "人物各有眼前的目标、注意力和生活事务，不总围着主角回应，也不要求所有角色每章轮流出场。熟人对话有共享语境和各自说话节奏，可以留白、含蓄、误解、转移话题或不立即回答；由具体处境决定，避免人人轮流完整解释自己的心理。不同人物依据各自已知信息行动，不能为了推进情节突然全知。\n" +
       "让可观察的细节、实际行动和对话承担表达，减少旁白紧跟着替角色解释、给关系下结论或反复总结同一个感受。详略随场景变化，日常片段也可以安静、琐碎、有未说出口的话；不把每次停顿、靠近或对视都重复写成同一种情绪高潮。以上是写作取向，不在正文输出分析、检查清单或自我评价。" };
   }
+  // Keep character threads in the editable chapter checkpoint. Rebuilding from
+  // the supplied chapter prefix makes edits, deletion, rewrites and branches local.
+  function characterCheckpoint(summary, visit) {
+    const value = text(summary);
+    if (!value.includes("【")) return value.trim() ? value : "";
+    return value.split("\n").filter(line => {
+      const match = /^\s*(?:[-*]\s*)?【(近况|相处|未答)[｜|]([^｜|】]+)[｜|]([^｜|】]+)】\s*(\S.*)$/u.exec(line.trimEnd());
+      if (!match) return true;
+      const [, kind, cast, topic, value] = match;
+      const names = [...new Set(cast.split(/[、，,]/u).map(name => name.trim()).filter(Boolean))];
+      if (!topic.trim() || !names.length || (kind === "相处" && names.length !== 2)) return true;
+      visit?.({ kind, names, topic: topic.trim(), value: value.trim() });
+      return false;
+    }).join("\n").trim();
+  }
+  function characterThreads(chapters, people, direction, scene) {
+    const threads = new Map();
+    for (const chapter of chapters) {
+      if (chapter.summaryStale) continue;
+      characterCheckpoint(chapter.summary, item => {
+        const key = JSON.stringify([item.kind, [...item.names].sort(), item.topic]);
+        threads.delete(key);
+        if (!/^已结[。.]?$/.test(item.value)) threads.set(key, item);
+      });
+    }
+    const aliases = new Map(list(people).map(person => [person.name, [person.name, ...list(person.aliases)]]));
+    const tail = text(scene).slice(-1800);
+    const relevance = name => {
+      const labels = aliases.get(name) || [name];
+      if (labels.some(label => label && text(direction).includes(label))) return 2;
+      return labels.some(label => label && tail.includes(label)) ? 1 : 0;
+    };
+    const candidates = [...threads.values()].reverse().map(item => {
+      const scores = item.names.map(relevance);
+      return { item, priority: Math.min(...scores) > 0 ? Math.max(...scores) : 0 };
+    }).filter(row => row.priority).sort((a, b) => b.priority - a.priority);
+    const lines = [];
+    let size = 0;
+    for (const { item } of candidates) {
+      const line = "【" + [item.kind, item.names.join("、"), item.topic].join("｜") + "】" + item.value;
+      if (size + line.length > 480) continue;
+      lines.push(line);
+      size += line.length;
+      if (lines.length === 5) break;
+    }
+    return lines.join("\n");
+  }
+  const characterGuidance = "# 人物自己的生活\n只随当前场景写人。让人物有眼下要办的事、可支配的时间和自己的取舍。暂时离场的人再出现时，可以用行动或一件物品自然显出他这段时间的生活；重要变故要有时间和依据，其他人只知道亲见或听说的部分。\n相处习惯属于具体两个人。留意谁对谁有某种称呼、顺手动作或默契，关系变了，这个习惯也可能变、停一次，或被对方接过去。熟悉感可以藏在省略的话里，无需每轮重演或解释性格。\n人物可以岔开问题、晚些开口、或决定一直不说。只在当事人有动机、场合合适时接回旧话；已答过、已放下的话别再当悬念。以上取向择其自然者，也允许本章都用不上。";
+  const checkpointGuidance = "在本轮的 novel_summary 末尾，仅当正文确实留下可延续的人物变化时，另起一行记录，最多三行。格式为【近况｜姓名｜短题】具体进展、【相处｜甲、乙｜短题】谁对谁的习惯及变化、【未答｜甲、乙｜短题】谁问了谁什么以及为何搁置（原因不明就留白）。姓名用正文常用名，同一件事沿用姓名和短题；已解决或明确放下时用同一标记并把内容写成“已结”，实际结果记在普通摘要中。不凭空添加秘密或习惯，无变化就省略。";
   function chapterInputs(chapters, modes) {
     const written = list(chapters);
     const seen = new Set();
     return written.map((chapter, index) => {
       const recent = index === written.length - 1;
       const title = text(chapter.title).replace(/^第[一二三四五六七八九十百千零〇\d]+章\s*[：:、.\-]?\s*/u, "") || "未命名情节";
-      const summary = !chapter.summaryStale && text(chapter.summary).trim() ? chapter.summary : "";
+      const summary = chapter.summaryStale ? "" : characterCheckpoint(chapter.summary);
       const useSummary = Boolean(summary) && (modes?.get(index) ?? !recent);
       const previousText = recent && !useSummary ? text(chapter.content) : "";
       const source = recent || useSummary ? summary : text(chapter.content);
@@ -250,5 +299,5 @@
       text: [entries.length ? "# 作者的剧情手账\n人物近况供衔接。已写过的桥段按已发生处理。暂缓的线索先留着，未完线索择机推进；下次想看是后续偏好，若与本次明确指定的方向冲突，以本次方向为准。\n" + (hasRestrictions ? "限定知情范围的事实只允许已列角色在自然语境中提及。其他角色在剧情中获得信息前不可凭空知情；获得信息后可依剧情反应。\n" : "") + entries.join("\n") : "", avoidText, syntaxText].filter(Boolean).join("\n\n")
     };
   }
-  return Object.freeze({ build, continuity, recap, chapterInputs, progression, notebookKinds, notebookContext });
+  return Object.freeze({ build, continuity, recap, chapterInputs, progression, notebookKinds, notebookContext, characterGuidance, characterThreads, checkpointGuidance });
 });
