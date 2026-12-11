@@ -183,11 +183,12 @@
     const value = text(summary);
     if (!value.includes("【")) return value.trim() ? value : "";
     return value.split("\n").filter(line => {
-      const match = /^\s*(?:[-*]\s*)?【(近况|相处|未答)[｜|]([^｜|】]+)[｜|]([^｜|】]+)】\s*(\S.*)$/u.exec(line.trimEnd());
+      const match = /^\s*(?:[-*]\s*)?【(近况|相处|未答|惦记|亲历)[｜|]([^｜|】]+)[｜|]([^｜|】]+)】\s*(\S.*)$/u.exec(line.trimEnd());
       if (!match) return true;
       const [, kind, cast, topic, value] = match;
       const names = [...new Set(cast.split(/[、，,]/u).map(name => name.trim()).filter(Boolean))];
       if (!topic.trim() || !names.length || (kind === "相处" && names.length !== 2)) return true;
+      if ((kind === "惦记" && names.length !== 2) || (kind === "亲历" && names.length !== 1)) return true;
       visit?.({ kind, names, topic: topic.trim(), value: value.trim() });
       return false;
     }).join("\n").trim();
@@ -197,7 +198,9 @@
     for (const chapter of chapters) {
       if (chapter.summaryStale) continue;
       characterCheckpoint(chapter.summary, item => {
-        const key = JSON.stringify([item.kind, [...item.names].sort(), item.topic]);
+        // A remembering B's appointment is distinct from B remembering A's.
+        const members = item.kind === "惦记" ? item.names : [...item.names].sort();
+        const key = JSON.stringify([item.kind, members, item.topic]);
         threads.delete(key);
         if (!/^已结[。.]?$/.test(item.value)) threads.set(key, item);
       });
@@ -211,7 +214,9 @@
     };
     const candidates = [...threads.values()].reverse().map(item => {
       const scores = item.names.map(relevance);
-      return { item, priority: Math.min(...scores) > 0 ? Math.max(...scores) : 0 };
+      // Either end of a call or message can be the viewpoint of this scene.
+      const relevant = item.kind === "惦记" ? scores.some(Boolean) : scores.every(Boolean);
+      return { item, priority: relevant ? Math.max(...scores) : 0 };
     }).filter(row => row.priority).sort((a, b) => b.priority - a.priority);
     const lines = [];
     let size = 0;
@@ -224,8 +229,15 @@
     }
     return lines.join("\n");
   }
-  const characterGuidance = "# 人物自己的生活\n只随当前场景写人。让人物有眼下要办的事、可支配的时间和自己的取舍。暂时离场的人再出现时，可以用行动或一件物品自然显出他这段时间的生活；重要变故要有时间和依据，其他人只知道亲见或听说的部分。\n相处习惯属于具体两个人。留意谁对谁有某种称呼、顺手动作或默契，关系变了，这个习惯也可能变、停一次，或被对方接过去。熟悉感可以藏在省略的话里，无需每轮重演或解释性格。\n人物可以岔开问题、晚些开口、或决定一直不说。只在当事人有动机、场合合适时接回旧话；已答过、已放下的话别再当悬念。以上取向择其自然者，也允许本章都用不上。";
-  const checkpointGuidance = "在本轮的 novel_summary 末尾，仅当正文确实留下可延续的人物变化时，另起一行记录，最多三行。格式为【近况｜姓名｜短题】具体进展、【相处｜甲、乙｜短题】谁对谁的习惯及变化、【未答｜甲、乙｜短题】谁问了谁什么以及为何搁置（原因不明就留白）。姓名用正文常用名，同一件事沿用姓名和短题；已解决或明确放下时用同一标记并把内容写成“已结”，实际结果记在普通摘要中。不凭空添加秘密或习惯，无变化就省略。";
+  const characterGuidance = "# 人物自己的生活\n" +
+    "只随当前场景写人。让人物有眼下要办的事、可支配的时间和自己的取舍。暂时离场的人再出现时，可以用行动或一件物品自然显出他这段时间的生活；重要变故要有时间和依据，其他人只知道亲见或听说的部分。\n" +
+    "相处习惯属于具体两个人。留意谁对谁有某种称呼、顺手动作或默契，关系变了，这个习惯也可能变、停一次，或被对方接过去。熟悉感可以藏在省略的话里，无需每轮重演或解释性格。\n" +
+    "人物可以岔开问题、晚些开口、或决定一直不说。只在当事人有动机、场合合适时接回旧话；已答过、已放下的话别再当悬念。人物亲耳听过、亲手记下的小事可以留到合适的时候主动问候或搭把手；看故事内约定的日期、事件是否已经发生，以及此人会不会记得、愿不愿打扰。时候未到或时间不明就留着，已经关心过的事无需再提醒。\n" +
+    "同一件事允许两个人留下不同印象。把已确认的经过当作共同底稿，分别从每个人当时所处的位置、所见所闻和后来真正获知的消息写起；猜测写成当事人的理解，只在有线索时产生误会或修正，另一人没有听过的话不能知晓。\n" +
+    "日常对白可以只办眼前的小事。允许一句话没人接、被手头的活打断，或一来一回就换话题；动作已经说清的地方让场面停住，不逐句配心理解说，不必把玩笑、沉默或吃饭都写成伏笔。以上取向择其自然者，也允许本章都用不上。";
+  const checkpointGuidance = "在本轮的 novel_summary 末尾，仅当正文确实留下可延续的人物变化时，另起一行记录，最多三行。格式为【近况｜姓名｜短题】具体进展、【相处｜甲、乙｜短题】谁对谁的习惯及变化、【未答｜甲、乙｜短题】谁问了谁什么以及为何搁置（原因不明就留白）。" +
+    "另有【惦记｜记得的人、当事人｜短题】他从哪得知、何时或何事发生后才适合关心；【亲历｜一人姓名｜事件短题】本人实际见闻及当时的理解。同一事件的不同视角分行，客观经过写进普通摘要；当事人后来得知真相时更新自己的那行。日常闲谈无须存档。" +
+    "姓名用正文常用名，同一件事沿用姓名和短题；已解决或明确放下时用同一标记并把内容写成“已结”，实际结果记在普通摘要中。不凭空添加秘密或习惯，无变化就省略。";
   function chapterInputs(chapters, modes) {
     const written = list(chapters);
     const seen = new Set();

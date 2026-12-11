@@ -188,3 +188,24 @@ assert.match(core.characterThreads(life.slice(0, 1), cast, "安安和阿宁", ""
 assert.match(core.characterThreads([life[0], { ...life[1], summaryStale: true }], cast, "安安", ""), /只修好了/);
 assert.doesNotMatch(core.recap(life), /二面通知|【近况/);
 assert.match(core.recap(life), /傍晚到了/);
+
+const encounter = { summary: [
+  "两人从车站的两个出口离开。",
+  "【惦记｜陈安、阿宁｜复查】阿宁提过周四复查，结束后再问她。",
+  "【惦记｜阿宁、陈安｜复查】陈安说下周要去取自己的报告。",
+  "【亲历｜陈安｜车站】在南门等到熄灯，以为她先走了。",
+  "【亲历｜阿宁｜车站】只在北门看见末班车，没有见到他。"
+].join("\n") };
+const later = { summary: "她给陈安发来消息。\n【惦记｜陈安、阿宁｜复查】已结\n【亲历｜陈安｜车站】读到消息，才知道她那晚在北门。" };
+const his = core.characterThreads([encounter], cast, "安安回家", "");
+assert.match(his, /周四复查/);
+assert.match(his, /在南门等到熄灯/);
+assert.doesNotMatch(his, /只在北门看见末班车/);
+const both = core.characterThreads([encounter, later], cast, "陈安和阿宁", "");
+assert.doesNotMatch(both, /周四复查|以为她先走了/);
+assert.match(both, /自己的报告/);
+assert.match(both, /才知道她那晚在北门/);
+assert.match(both, /只在北门看见末班车/);
+assert.equal(core.characterThreads([encounter], cast, "店长关门", ""), "");
+assert.match(core.recap([encounter]), /两个出口/);
+assert.doesNotMatch(core.recap([encounter]), /以为她先走了/);
