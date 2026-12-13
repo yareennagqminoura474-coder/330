@@ -31,7 +31,7 @@
     const walker = element.ownerDocument.createTreeWalker(element, 4);
     const nodes = [];
     while (walker.nextNode()) {
-      if (!walker.currentNode.parentElement.closest(".katex, script, style")) nodes.push(walker.currentNode);
+      if (!walker.currentNode.parentElement.closest(".katex, .gr-story-card, script, style")) nodes.push(walker.currentNode);
     }
     const stack = [];
     for (const node of nodes) {
@@ -57,14 +57,20 @@
       flush();
       node.replaceWith(fragment);
     }
+    return stack;
   }
-  function render(element, value) {
+  function render(element, value, streaming = false) {
     if (!element) return;
     previews.delete(element);
-    if (value !== undefined) element.textContent = String(value ?? "");
+    let proseStart = null;
+    if (value !== undefined) {
+      const source = String(value ?? "");
+      if (root?.EPhoneNovelCards?.has(source)) proseStart = root.EPhoneNovelCards.render(element, source, streaming);
+      else element.textContent = source;
+    }
     if (root?.renderMathInElement && root?.katex) root.renderMathInElement(element, {
       delimiters,
-      ignoredClasses: ["katex"],
+      ignoredClasses: ["katex", "gr-story-card"],
       throwOnError: true, trust: false, strict: "ignore", output: "htmlAndMathml", maxExpand: 1000,
       preProcess: (math) => {
         if (/^\s*\d+(?:\.\d+)?\s*(?:和|或|元|美元|USD|CNY|RMB|and|,|，|\s)+$/i.test(math)) throw new root.katex.ParseError("ordinary currency text");
@@ -72,7 +78,10 @@
       },
       errorCallback: () => {}
     });
-    highlightDialogue(element);
+    const stack = highlightDialogue(element);
+    if (streaming && proseStart !== null) {
+      previews.set(element, { source: value, stack, proseStart, first: element.firstChild, last: element.lastChild, tail: null });
+    }
   }
   function appendProse(element, suffix, state) {
     const doc = element.ownerDocument, stack = state.stack;
@@ -104,17 +113,18 @@
     if (!element) return;
     value = String(value ?? "");
     const previous = previews.get(element), hasMath = /(?<!\\)\$|\\(?:\(|\[|begin\{)/u.test(value);
-    if (!hasMath) {
+    const reusable = previous && previous.first === element.firstChild && previous.last === element.lastChild && value.startsWith(previous.source);
+    const pending = reusable && previous.proseStart ? value.slice(previous.proseStart) : value;
+    if (!hasMath && !root?.EPhoneNovelCards?.has(pending)) {
       // Dialogue is common in novels: append only the new prose rather than
       // rebuilding every earlier paragraph on every streaming update. Quote
       // state survives packet boundaries, including nested and open quotes.
-      const reusable = previous && previous.first === element.firstChild && previous.last === element.lastChild && value.startsWith(previous.source);
       const state = reusable ? previous : { source: "", stack: [], tail: null };
       if (!reusable) element.replaceChildren();
       appendProse(element, value.slice(state.source.length), state);
       state.source = value; previews.set(element, state);
     } else {
-      render(element, value);
+      render(element, value, true);
     }
   }
   function selectionEnd(element, selected, source) {
@@ -122,7 +132,9 @@
     const ending = selected.endContainer;
     const math = (ending.parentElement?.closest(".katex-display") ||
       ending.parentElement?.closest(".katex"));
-    if (math && element.contains(math)) prefix.setEndAfter(math);
+    const card = (ending.nodeType === 1 ? ending : ending.parentElement)?.closest(".gr-story-card");
+    if (card && element.contains(card)) prefix.setEndAfter(card);
+    else if (math && element.contains(math)) prefix.setEndAfter(math);
     prefix.setStart(element, 0);
     let offset = 0;
     function read(node) {
@@ -130,6 +142,10 @@
         if (!source.startsWith(node.data, offset)) return false;
         offset += node.length;
         return true;
+      }
+      if (node.matches?.(".gr-story-card")) {
+        offset += Number(node.dataset.sourceLength);
+        return offset <= source.length;
       }
       if (node.matches?.(".katex")) {
         const tex = node.querySelector("annotation")?.textContent;

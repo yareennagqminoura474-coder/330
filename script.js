@@ -55648,6 +55648,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     await _ephoneRefreshNovelMemory();
     document.getElementById("gr-generation-api").value = _0x352e0a.generationApi === "secondary" ? "secondary" : "primary";
     document.getElementById("gr-stream-output").checked = _0x352e0a.streamOutput !== false;
+    document.getElementById("gr-story-cards").checked = _0x352e0a.storyCards !== false;
     const _0x112bcc = _0x3ce505,
       _0x4f44b4 = document[_0x112bcc(0x1023)]("gr-author-select");
     _0x4f44b4["innerHTML"] = "";
@@ -55819,6 +55820,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       referenceSpaceDatabase: window.db.spaceProfiles.db.name,
       generationApi: document.getElementById("gr-generation-api").value === "secondary" ? "secondary" : "primary",
       streamOutput: document.getElementById("gr-stream-output").checked,
+      storyCards: document.getElementById("gr-story-cards").checked,
     };
     const writingChoice = document.getElementById("gr-writing-preset").value;
     if (writingChoice === "none") _0x50ebfc.writingPresetId = null;
@@ -56087,7 +56089,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     if (!preview) { preview = document.createElement("section"); preview.id = "gr-live-preview"; const title = document.createElement("h3"), body = document.createElement("div"); title.id = "gr-live-preview-title"; body.id = "gr-live-preview-content"; preview.append(title, body); host.append(preview); }
     preview.querySelector("#gr-live-preview-title").textContent = _0x5576d5.isGenerating ? "本次正在生成的正文" : "已停止，收到的内容已保留";
     window.EPhoneNovelPresentation.renderStream(preview.querySelector("#gr-live-preview-content"), content);
-    _0x5576d5.receivedCharacters = content.replace(/\s/g, "").length;
+    _0x5576d5.receivedCharacters = window.EPhoneNovelChapters.count(content);
     _0x5576d5.previewRenderedRaw = raw;
     _0x5576d5.previewRenderedBusy = _0x5576d5.isGenerating;
     if (!waiting) {
@@ -56288,13 +56290,14 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     return { author, context };
   }
   function _ephoneComposeNovelPrompt(story, chapters, direction, continuation, { author, context }, modes) {
+    chapters = chapters.map(chapter => ({ ...chapter, content: window.EPhoneNovelCards.plain(chapter.content, true) }));
     const previous = chapters.at(-1), target = Math.max(1, Number(story.settings?.outputLength) || 500);
     const chapterRows = window.EPhoneNovelContext.chapterInputs(chapters, modes);
     const progress = chapterRows.map(row => row.recapText).join("\n\n");
     const lastRow = chapterRows.at(-1);
     const continuity = window.EPhoneNovelContext.continuity(chapters, context.people);
     const hasContinuationText = Boolean(continuation?.chapter.content?.trim());
-    const scene = hasContinuationText ? continuation.chapter.content : lastRow?.previousText || lastRow?.recapText;
+    const scene = hasContinuationText ? window.EPhoneNovelCards.plain(continuation.chapter.content, true) : lastRow?.previousText || lastRow?.recapText;
     const threads = window.EPhoneNovelContext.characterThreads(chapters, context.people, direction, scene);
     const progression = window.EPhoneNovelContext.progression({ hasPrevious: Boolean(previous), completing: hasContinuationText });
     const notebook = window.EPhoneNovelContext.notebookContext(story.plotNotebook, context.people, chapters.length).text;
@@ -56314,7 +56317,8 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       "\n\n# 本次剧情方向\n" + (direction || "按当前人物动机和未完成情节自然展开。") +
       '\n\n# 章节标题\n写完正文后，围绕本章最重要的冲突、转折、秘密或关系变化，从正文原文中选一句有代表性、有张力、让读者想继续看的角色原话当标题；没有合适对话时选一句关键原文。优先选择有潜台词或悬念、能够代表这一章独特进展的句子，避免普通寒暄、随手挑第一句话、重复人设特点或沿用前章标题；平静章节可以抓住关键情绪变化，不强行制造冲突。吸引力来自真实内容，不夸大、不编造悬念。标题必须能在正文中找到，不另造抽象意象、华丽四字词组或概括性题目，不加第几章编号，不拼接不同句子，不改写原句。\n# 输出格式\n分别使用以下标签输出，不使用JSON字符串，也不需要对正文引号或换行转义：\n<novel_title>从本章正文摘录的一句话</novel_title>\n<novel_content>完整小说正文，保留自然换行</novel_content>\n<novel_summary>给下一章用的精炼接续记录：本章真正新增或改变的事实；初次出现/再次出现的相关人物及彼此已成立的认识和称呼（不能把提及某人当成见过面）；结尾实际的时间、地点、在场者、正在进行的动作和未消退的情绪；已完成与仍待履行的约定、未解决的问题，以及各人新知道或仍不知道的重要信息。记录故事内已有的日期、昼夜或相对时间线索；没有依据时注明时间未定，不把章节编号、实际生成时间当成故事日期，也不把一章视为一天。分四项简记：已发生的变化、已写过的桥段、仍待兑现的线索、章末状态。写明哪个角色做了哪件事、带来了什么后果，以及旧线索是已经兑现、发生变化还是仍未解决。只记与续写有关的内容，不复述整章，也不把计划写成已完成。</novel_summary>\n正文不可省略，不输出详细思维链。';
     prompt += "\n" + window.EPhoneNovelContext.checkpointGuidance;
-    if (hasContinuationText) prompt += window.EPhoneNovelResponse.continuationPrompt(continuation.chapter.content, target, continuation.chapter.sceneInterruptionPending);
+    prompt += "\n" + window.EPhoneNovelCards.guidance(story.settings?.storyCards !== false);
+    if (hasContinuationText) prompt += window.EPhoneNovelResponse.continuationPrompt(scene, target, continuation.chapter.sceneInterruptionPending);
     const writingInstruction = hasContinuationText ? "只接写本章已保存正文之后的剩余部分，先接完末尾断句，不重复前文。" : "请写出这一章完整正文。";
     const sourceChars = { ...context.sourceChars, "前文章节": progress.length + (lastRow?.previousText.length || 0), "人物近况与相处线索": threads.length, "剧情手账": notebook.length, "作品世界观": (story.settings?.macroWorldView || "").length };
     const totalChars = prompt.length + writingInstruction.length;
@@ -57181,7 +57185,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       if (!query) return;
       function* matches() {
         for (const [index, chapter] of story.chapters.entries()) {
-          const content = chapter.content || "";
+          const content = window.EPhoneNovelCards.plain(chapter.content || "");
           for (let offset = content.indexOf(query); offset >= 0; offset = content.indexOf(query, offset + query.length)) {
             yield { index, offset, content };
           }

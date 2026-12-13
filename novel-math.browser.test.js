@@ -82,6 +82,51 @@ const { chromium } = require("playwright-core");
     assert.ok(fontResponses.every(response => response.status === 200 && response.url.startsWith(origin)));
     assert.equal(await page.evaluate(() => document.querySelector("#gr-reader-content").scrollWidth > document.querySelector("#gr-reader-content").clientWidth + 1), false, "wide display math scrolls within its own line on a phone");
     await page.screenshot({ path: path.join(require("node:os").tmpdir(), "ephone-novel-math-mobile.png") });
+    const cardTest = await reader.evaluate(node => {
+      const pre = "手机亮了一下。\n" + "\x60\x60\x60html\n<!DOCTYPE html><html><head><style>@import url(https://card.invalid/font);.phone-widget {color:red}";
+      const full = pre + '</style></head><body><div class="phone-widget"><div class="status-bar">10:05 5G</div><div class="title">寰宇私人银行 · 零花钱账户</div><div class="balance">¥534,200.00</div><div class="bill-card" onclick="window.__cardInjected=1"><span>转账汇入 · 中考奖励</span><span>+¥50,000</span></div><img src="https://card.invalid/img" onerror="window.__cardInjected=1"><script>window.__cardInjected=1</script></div></body></html>' + "\n\x60\x60\x60";
+      const source = full + '\n她说：“你看。”\n【消息｜林修远｜考完了，去吃冰激凌？】\n【票根|夜班列车|北京南 → 上海虹桥|周五 18:30 · 06车 12A】\n【便签｜冰箱门上｜给你留了半个西瓜。】\n【通知｜图书馆｜预约成功】\n【账单｜早餐｜−¥12.00】\n$x^2$。结尾';
+      const api = window.EPhoneNovelPresentation;
+      api.renderStream(node, pre);
+      const partial = node.textContent;
+      api.renderStream(node, full + '\n她说：“你');
+      const first = node.querySelector(".gr-card-bill");
+      api.renderStream(node, full + '\n她说：“你看。”\n【消');
+      const stable = first === node.querySelector(".gr-card-bill");
+      api.renderStream(node, full + '\n她说：“你看。”\n【消息｜林修远｜考完了');
+      const next = node.textContent;
+      api.renderStream(node, source);
+      const preview = node.innerHTML;
+      api.render(node, source);
+      const range = document.createRange();
+      range.selectNodeContents(node.lastChild);
+      return {
+        stable, same: node.innerHTML === preview,
+        partial, next, text: node.textContent,
+        cards: node.querySelectorAll(".gr-story-card").length,
+        safe: !node.querySelector("script,style,iframe,img,link,[onclick]") && !window.__cardInjected,
+        fit: node.scrollWidth <= node.clientWidth + 1,
+        dialogue: node.querySelector(".gr-dialogue").textContent,
+        plain: EPhoneNovelCards.plain(source),
+        count: EPhoneNovelChapters.count("【消息｜小林｜好的】"),
+        selection: api.selectionEnd(node, range, source) === source.length
+      };
+    });
+    assert.match(cardTest.partial, /正在接收卡片/);
+    assert.match(cardTest.next, /林修远.*考完了/s);
+    for (const value of [cardTest.partial, cardTest.next, cardTest.text, cardTest.plain]) assert.doesNotMatch(value, /DOCTYPE|phone-widget|import url|onclick|<script|【消息|5G/);
+    assert.match(cardTest.text, /寰宇私人银行.*534,200\.00.*中考奖励.*50,000.*结尾/s);
+    assert.equal(cardTest.cards, 6);
+    assert.equal(cardTest.dialogue, "“你看。”");
+    assert.equal(cardTest.count, 4);
+    for (const flag of ["safe", "fit", "same", "stable", "selection"]) assert.equal(cardTest[flag], true, flag);
+    await reader.screenshot({ path: path.join(require("node:os").tmpdir(), "ephone-novel-cards-mobile.png") });
+    const bare = await reader.evaluate(node => {
+      const source = '翻开手机。<div class="phone-widget"><div class="balance">¥123.00</div><div>早餐 <span>¥10</span></div></div>放回口袋。';
+      EPhoneNovelPresentation.render(node, source);
+      return [node.textContent, node.querySelector(".gr-card-bill").textContent];
+    });
+    assert.deepEqual(bare, ["翻开手机。账单¥123.00早餐 ¥10放回口袋。", "账单¥123.00早餐 ¥10"]);
     const appendOnly = await page.evaluate(() => {
       const node = document.createElement("div");
       EPhoneNovelPresentation.renderStream(node, "普通正文"); const first = node.firstChild;

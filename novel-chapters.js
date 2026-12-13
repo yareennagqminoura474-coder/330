@@ -5,9 +5,10 @@
 })(typeof window === "undefined" ? globalThis : window, function () {
   "use strict";
   const text = value => typeof value === "string" ? value : "";
-  function count(value) { let n = 0; for (const char of text(value)) if (!/\s/u.test(char)) n++; return n; }
+  const prose = value => globalThis.EPhoneNovelCards?.plain(text(value)) ?? text(value);
+  function count(value) { let n = 0; for (const char of prose(value)) if (!/\s/u.test(char)) n++; return n; }
   function chooseTitle(content, proposed = "") {
-    const body = text(content), candidates = [];
+    const body = prose(content), candidates = [];
     const clean = value => text(value).trim().replace(/^[“「『"']|[”」』"']$/g, "").trim();
     const key = value => clean(value).replace(/[。！？!?…]+$/u, "");
     function add(value, dialogue, at) {

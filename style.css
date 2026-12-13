@@ -14630,6 +14630,59 @@ input[type=range] {
     white-space: pre-wrap;
     margin-bottom: 15px;
 }
+.gr-story-card {
+    --ink: #295e85;
+    --paper: #f1f7fe;
+    position: relative;
+    margin: .75em auto;
+    padding: 14px 17px 16px;
+    box-sizing: border-box;
+    max-width: min(100%, 25em);
+    border: 1px solid #63829128;
+    border-radius: 15px;
+    background: var(--paper);
+    color: #23343c;
+    box-shadow: 0 3px 9px #1935430a;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    font: .92em/1.6 system-ui, sans-serif;
+}
+.gr-story-card small {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--ink);
+    font-size: .81em;
+    font-weight: 600;
+    letter-spacing: .12em;
+}
+.gr-story-card small::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+}
+.gr-story-card strong { display: block; margin: 4px 0; font-weight: 650; }
+.gr-story-card div + div { margin-top: 6px; }
+.gr-card-message { --ink: #20694e; --paper: #edf7f0; border-bottom-left-radius: 3px; }
+.gr-card-message div { width: fit-content; padding: 5px 11px; background: #fff; border-radius: 4px 12px 12px; }
+.gr-card-bill {
+    --ink: #bdebd8;
+    background: radial-gradient(ellipse at top right, #357760, #14493f 75%);
+    color: #fff;
+    font-variant-numeric: tabular-nums;
+}
+.gr-card-bill small::before { border-radius: 2px; width: 16px; height: 10px; border: 1px solid; background: linear-gradient(transparent 25%,currentColor 25% 44%,transparent 44%); }
+.gr-card-bill div:first-of-type { font-size: 1.3em; font-weight: 600; }
+.gr-card-bill div + div { border-top: 1px solid #ffffff36; padding-top: 8px; font-size: .93em; }
+.gr-card-note { --paper: #fff8de; --ink: #926327; border-radius: 3px 3px 18px 3px; }
+.gr-card-note div { font-family: "KaiTi", "Songti SC", serif; font-size: 1.1em; line-height: 1.9; background: repeating-linear-gradient(transparent 0 calc(1.9em - 1px), #af874934 calc(1.9em - 1px) 1.9em); }
+.gr-card-ticket { --paper: #fff3e9; --ink: #9b482f; border-radius: 8px; }
+.gr-card-ticket strong { padding-bottom: 10px; margin-bottom: 9px; border-bottom: 1px dashed #aa664a80; }
+.gr-card-ticket::after { content: ""; position: absolute; right: 16px; top: 16px; width: 54px; height: 13px; background: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 4px, currentColor 4px 5px, transparent 5px 8px); opacity: .55; }
+#phone-screen.dark-mode .gr-story-card:not(.gr-card-bill) { --paper: #253433; --ink: #a5dac8; color: #eeefeb; }
+#phone-screen.dark-mode .gr-card-message div { background: #364947; }
 .gr-chapter-text .gr-dialogue,
 #gr-live-preview-content .gr-dialogue {
     color: #9a4c22;
