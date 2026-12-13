@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#20574d">
+<title>口袋错题本 · 安卓下载</title>
+<style>
+  * { box-sizing:border-box }
+  body { margin:0; min-height:100svh; background:#f7f4ea; color:#1b392f; font:17px/1.65 system-ui,sans-serif; display:grid; place-items:center }
+  main { width:min(100%,34rem); padding:3rem 1.6rem }
+  .book { width:4.4rem; height:5.1rem; border-radius:4px 11px 11px 4px; border-left:7px solid #163e36; background:#20574d; color:#fff5cf; position:relative; display:grid; place-items:center; font:700 2.1rem serif }
+  .book::after { content:""; position:absolute; right:9px; top:0; width:8px; height:16px; background:#eaa67b; clip-path:polygon(0 0,100% 0,100% 100%,50% 76%,0 100%) }
+  h1 { font:700 clamp(2.4rem,11vw,3.9rem)/1.15 "Noto Serif CJK SC",serif; margin:1.6rem 0 1rem }
+  p { margin:.7rem 0 } .meta { color:#516257; font-size:.91rem }
+  a { display:inline-block; margin-top:1.6rem; padding:.8rem 1.6rem; border-radius:.6rem; color:white; background:#20574d; font-weight:700; text-decoration:none }
+  a:focus-visible { outline:3px solid #ac5738; outline-offset:3px }
+</style>
+<main>
+  <div class="book" aria-hidden="true">✓</div>
+  <h1>口袋错题本</h1>
+  <p>拍下题目，记下错因。复习时先独立重做，再翻看自己的解法。</p>
+  <p class="meta">题目和照片保存在手机里，离线也能复习。</p>
+  <a id="apk" href="pocket-notebook-1.0.0.apk" download>下载安卓 APK</a>
+  <p class="meta"><span id="version">1.0.0</span> · Android 9 及以上</p>
+  <p class="meta">安装后，在题本首页点「检查更新」即可获取新版。</p>
+</main>
+<script>
+  fetch('version.json',{cache:'no-store'}).then(r=>r.json()).then(v=>{
+    if (/^[a-zA-Z0-9][a-zA-Z0-9._-]*\.apk$/.test(v.apk)) {
+      document.getElementById('apk').href=v.apk;
+      document.getElementById('version').textContent=v.versionName;
+    }
+  }).catch(()=>{});
+</script>
+</html>
