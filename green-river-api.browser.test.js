@@ -165,6 +165,9 @@ const { chromium } = require("playwright-core");
     assert.match(firstPrompt, /每种商品各占一条/);
     assert.match(firstPrompt, /我（姓名）：回复/);
     assert.match(firstPrompt, /【录取通知书｜学校名/);
+    for (const kind of ["校园一卡通", "考试成绩单", "朋友圈", "快递包裹", "私人信件", "手机来电", "校园论坛", "角色日记"]) {
+      assert.ok(firstPrompt.includes("【" + kind + "｜"), "the generation request explains " + kind);
+    }
     assert.match(firstPrompt, /SELECTED_WRITING_PRESET：使用自然对话/);
     assert.doesNotMatch(firstPrompt, /DISABLED_WRITING_PRESET/);
     assert.doesNotMatch(firstPrompt, /UNSELECTED_WRITING_PRESET/, "new works only send one writing preset");

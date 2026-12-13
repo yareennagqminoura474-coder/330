@@ -273,6 +273,51 @@ const { chromium } = require("playwright-core");
     assert.match(photos[2], /orange/);
     assert.notEqual(photos[3], photos[4]);
     assert.equal(photos[3], photos[5]);
+    const storyCards = [
+      "【校园一卡通｜省大附中｜姓名：爸爸｜班级：高一（2）班｜学号：202611｜余额：¥57.60】",
+      "【考试成绩单｜期中考试｜姓名：林修远｜班级：高一（2）班｜科目：语文 / 91｜科目：数学 / 96｜总分：187｜排名：第8名｜评语：继续加油。】",
+      "【朋友圈｜林修远｜终于搬完了。｜时间：16:40｜点赞：林清洲、林溪｜评论：林清洲 / 明早见。】",
+      "【快递包裹｜林修远｜寄件人：林溪｜快递：同城配送｜物品：两盒桂花糕｜赠言：路上饿了再打开。】",
+      "【私人信件｜林修远｜寄件人：林溪｜日期：12月13日｜正文：信上写着 <img src=bad onerror=alert(1)>｜正文：回来记得看我。】",
+      "【手机来电｜林修远｜状态：未接来电｜时间：18:30】",
+      "【校园论坛｜今晚还有空教室吗｜作者：匿名｜正文：找个地方排练。｜回复：匿名 / 旧楼二层。｜回复：林清洲 / 我去给你们开门。】",
+      "【角色日记｜林修远｜日期：12月13日｜天气：多云｜心情：惦记｜正文：又把那封信看了一遍。】"
+    ].join("\n");
+    await reader.evaluate((node, source) => {
+      EPhoneNovelPresentation.renderStream(node, source.slice(0, source.lastIndexOf("】")));
+      EPhoneNovelPresentation.renderStream(node, source);
+      EPhoneNovelPresentation.render(node, source);
+    }, storyCards);
+    assert.equal(await reader.locator(".gr-story-card").count(), 8);
+    await page.waitForFunction(() => document.querySelector(".gr-card-student-card img")?.naturalWidth > 0);
+    assert.match(await reader.locator(".gr-card-student-card img").getAttribute("src"), /teal/);
+    assert.match(await reader.locator(".gr-card-call img").getAttribute("src"), /orange/);
+    assert.equal(await reader.locator(".grc-exam-tbody tr").count(), 2);
+    assert.match(await reader.locator(".gr-card-grades").textContent(), /187.*第8名.*继续加油/s);
+    assert.match(await reader.locator(".grc-call-state").textContent(), /未接来电/);
+    assert.match(await reader.locator(".gr-card-diary").textContent(), /多云.*惦记.*那封信/s);
+    for (const [container, inner] of [
+      [".gr-card-moments", ".grc-post-comment"], [".gr-card-parcel", ".grc-parcel-note"],
+      [".gr-card-envelope", ".grc-letter-page"], [".gr-card-forum", ".grc-forum-reply"]
+    ]) {
+      const card = reader.locator(container);
+      const detail = card.locator(inner).first();
+      assert.equal(await detail.isVisible(), false);
+      await card.locator("summary").click();
+      assert.equal(await detail.isVisible(), true);
+    }
+    assert.equal(await reader.locator(".gr-card-envelope img").count(), 0);
+    const rendered = await reader.evaluate((node, source) => {
+      const end = document.createRange();
+      end.selectNodeContents(node.querySelector(".grc-diary-page p"));
+      const plain = EPhoneNovelCards.plain(source, true);
+      return [node.scrollWidth <= node.clientWidth + 1, EPhoneNovelPresentation.selectionEnd(node, end, source), plain];
+    }, storyCards);
+    assert.equal(rendered[0], true);
+    assert.equal(rendered[1], storyCards.length);
+    for (const text of ["校园一卡通", "57.60", "数学 / 96", "桂花糕", "回来记得看我", "18:30", "旧楼二层", "又把那封信看了一遍"]) {
+      assert.ok(rendered[2].includes(text), "continuations retain " + text);
+    }
     assert.deepEqual(unexpected, []); assert.deepEqual(errors, []);
     console.log("PASS: mobile reader chemistry, units, fractions, roots, sets, integrals, matrices, all delimiters, local fonts, preserved original/unsupported text, streaming fragments and safe reload without API calls");
   } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }

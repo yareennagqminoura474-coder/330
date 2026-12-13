@@ -1,13 +1,22 @@
 (function (root) {
   "use strict";
-  const types = { "消息": "message", "账单": "bill", "便签": "note", "通知": "notice", "票根": "ticket", "录取通知书": "letter" };
-  const marker = /【(消息|账单|便签|通知|票根|录取通知书)[｜|]|\x60{3}\s*html\b|<!doctype\s+html\b|<html\b|<div\s+class=["']phone-widget["']/ig;
+  const types = {
+    "消息": "message", "账单": "bill", "便签": "note", "通知": "notice", "票根": "ticket", "录取通知书": "letter",
+    "校园一卡通": "student-card", "考试成绩单": "grades", "朋友圈": "moments", "快递包裹": "parcel",
+    "私人信件": "envelope", "手机来电": "call", "校园论坛": "forum", "角色日记": "diary"
+  };
+  const marker = new RegExp("【(" + Object.keys(types).join("|") + ")[｜|]|" +
+    /\x60{3}\s*html\b|<!doctype\s+html\b|<html\b|<div\s+class=["']phone-widget["']/.source, "ig");
   function guidance(enabled) {
     return "正文内禁止输出网页源码、HTML、CSS、脚本和代码围栏。" + (enabled
-      ? "当人物实际查看消息、账单、便签、通知、录取通知书或票根时，可在段落间独立一行写【类型｜标题或发件人｜内容｜可选的其他明细】。每章最多两张，不重复叙述，不为插卡强加情节。按场景选格式，缺失字段省略，金额和时间须符合情节，不编造余额、卡号、流水号。纸质录取信用【录取通知书｜学校名｜收件人称呼｜录取正文｜报到时间：…｜报到地点：…】，仅手机推送用通知。\n" +
+      ? "人物实际看到下列物件、记录或手机界面时，可在段落间独立一行写【类型｜标题或发件人｜内容｜可选的其他明细】。每章最多两张，不重复叙述，不为插卡强加情节。缺失字段省略，金额和时间须符合情节，不编造余额、卡号、流水号。纸质录取信用【录取通知书｜学校名｜收件人称呼｜录取正文｜报到时间：…｜报到地点：…】，仅手机推送用通知。\n" +
         "【账单｜账户名｜余额 ¥金额｜交易对象 / 带正负号的金额 / 时间 / 备注】每笔用｜分隔。单笔用【账单｜商户或对方｜带正负号的金额｜交易时间：…｜支付方式：…｜备注：…】。\n" +
         "购物账单必须逐件列出，即使一起支付，每种商品各占一条，带品名、数量和该项实付金额，配送费单列，不能只写总价。格式【账单｜商户｜合计 −¥总价｜商品：品名 / −¥该项金额 / 数量｜商品：另一品名 / −¥该项金额 / 数量｜交易时间：…】。合计仅供核对，不重复入账。\n" +
-        "【消息｜联系人或群名｜时间｜姓名：原话｜我（姓名）：回复】括号中写看手机的角色本名，每条消息都标发言人。【票根｜车次或片名｜出发站 → 到达站或影院｜日期时间｜座位】【便签｜称呼｜正文｜署名】【通知｜应用名｜时间｜标题｜内容】。"
+        "【消息｜联系人或群名｜时间｜姓名：原话｜我（姓名）：回复】括号中写看手机的角色本名，每条消息都标发言人。【票根｜车次或片名｜出发站 → 到达站或影院｜日期时间｜座位】【便签｜称呼｜正文｜署名】【通知｜应用名｜时间｜标题｜内容】。\n" +
+        "【校园一卡通｜学校｜姓名：角色本名｜班级：…｜学号：…｜余额：…】【考试成绩单｜考试名称｜姓名：…｜班级：…｜科目：语文 / 分数｜科目：数学 / 分数｜总分：…｜排名：…｜评语：…】每科独立一项。\n" +
+        "【朋友圈｜作者本名｜正文｜时间：…｜点赞：姓名、姓名｜评论：姓名 / 内容】每条评论独立一项。【校园论坛｜帖子标题｜作者：可用匿名｜时间：…｜正文：…｜回复：姓名或匿名 / 内容】每层独立一项，匿名时不要泄露身份。\n" +
+        "【快递包裹｜收件人｜寄件人：…｜快递：…｜物流单号：…｜物品：…｜赠言：…】每件物品独立一项。【私人信件｜收件人｜寄件人：…｜日期：…｜正文：信纸一段｜正文：另一段】。\n" +
+        "【手机来电｜来电人本名｜状态：未接来电或已接通｜时间：…｜通话时长：…】【角色日记｜角色本名｜日期：…｜天气：…｜心情：…｜正文：一段｜正文：另一段】。"
       : "只写普通小说段落，不插入小卡片。");
   }
 
@@ -464,7 +473,161 @@
     if (lines.length > 1) put(content, "push-title", lines.shift());
     for (const line of lines) put(content, "push-line", line);
   }
-  const layouts = { "账单": billCard, "消息": chatCard, "便签": paperCard, "票根": ticketCard, "通知": noticeCard, "录取通知书": letterCard };
+  function cardFields(rows) {
+    const fields = new Map(), body = [];
+    for (const line of rows) {
+      const pair = /^([^：:]{1,10})[：:]\s*(.+)$/.exec(line);
+      if (!pair) { body.push(line); continue; }
+      const [ , label, value ] = pair;
+      if (label === "正文" || label === "内容") { body.push(value); continue; }
+      if (!fields.has(label)) fields.set(label, []);
+      fields.get(label).push(value);
+    }
+    const all = (...labels) => labels.flatMap(label => fields.get(label) || []);
+    return { body, all, first: label => fields.get(label)?.[0] || "" };
+  }
+  function fieldList(parent, data, labels) {
+    for (const label of labels) {
+      for (const value of data.all(label)) field(parent, label + "：" + value);
+    }
+  }
+  function paragraphs(parent, rows) {
+    for (const text of rows) put(parent, "story-paragraph", text, "p");
+  }
+  function avatarSlot(parent, name) {
+    const avatar = put(parent, "avatar");
+    avatar.setAttribute("aria-hidden", "true");
+    avatar.dataset.sender = name;
+    return avatar;
+  }
+  function disclosure(parent, className, label, closeLabel) {
+    const toggle = put(parent, className, "", "details");
+    const summary = put(toggle, "story-toggle", "", "summary");
+    put(summary, "toggle-closed", label, "span");
+    put(summary, "toggle-open", closeLabel, "span");
+    return toggle;
+  }
+  function studentCard(card, [school, ...rows]) {
+    const data = cardFields(rows);
+    const header = put(card, "student-head");
+    const schoolBlock = put(header, "student-school", school);
+    put(schoolBlock, "student-label", "校园一卡通");
+    if (data.first("姓名")) avatarSlot(header, data.first("姓名"));
+    const profile = put(card, "student-profile");
+    fieldList(profile, data, ["姓名", "班级", "学号", "余额"]);
+    paragraphs(profile, data.body);
+  }
+  function gradesCard(card, [exam, ...rows]) {
+    const data = cardFields(rows);
+    put(card, "exam-title", exam);
+    const profile = put(card, "exam-profile");
+    fieldList(profile, data, ["姓名", "班级", "日期"]);
+    const subjects = data.all("科目");
+    if (subjects.length) {
+      const table = put(card, "exam-table", "", "table");
+      const head = put(put(table, "exam-thead", "", "thead"), "exam-row", "", "tr");
+      for (const title of ["科目", "成绩"]) put(head, "exam-cell", title, "th").scope = "col";
+      const body = put(table, "exam-tbody", "", "tbody");
+      for (const subject of subjects) {
+        const [name, ...scores] = subject.split(/\s*[／/]\s*/);
+        const row = put(body, "exam-row", "", "tr");
+        put(row, "exam-cell", name, "td");
+        put(row, "exam-cell", scores.join(" / "), "td");
+      }
+    }
+    fieldList(card, data, ["总分", "排名", "评语"]);
+    paragraphs(card, data.body);
+  }
+  function momentsCard(card, [author, ...rows]) {
+    const data = cardFields(rows);
+    const head = put(card, "post-head");
+    avatarSlot(head, author);
+    const byline = put(head, "post-byline", author);
+    if (data.first("时间")) put(byline, "story-meta", data.first("时间"));
+    paragraphs(card, data.body);
+    const likes = data.all("点赞"), comments = data.all("评论");
+    if (!likes.length && !comments.length) return;
+    const labels = [];
+    if (likes.length) labels.push("查看点赞");
+    if (comments.length) labels.push(comments.length + " 条评论");
+    const thread = disclosure(card, "post-thread", labels.join(" · "), "收起互动");
+    if (likes.length) put(thread, "like-line", "♡  " + likes.join("、"));
+    for (const comment of comments) {
+      const [person, ...words] = comment.split(/\s+[／/]\s+/);
+      const row = put(thread, "post-comment");
+      if (words.length) put(row, "comment-name", person + " ", "b");
+      put(row, "comment-text", words.length ? words.join(" / ") : person, "span");
+    }
+  }
+  function parcelCard(card, [recipient, ...rows]) {
+    const data = cardFields(rows);
+    const label = put(card, "parcel-label");
+    put(label, "parcel-name", data.first("快递") || "快递包裹");
+    field(label, "收件人：" + recipient);
+    fieldList(label, data, ["寄件人", "物流单号"]);
+    const items = data.all("物品");
+    const note = data.all("赠言");
+    if (!items.length && !note.length && !data.body.length) return;
+    const inside = disclosure(card, "parcel-inside", "拆开包裹", "合上包裹");
+    if (items.length) {
+      const list = put(inside, "parcel-items", "", "ul");
+      for (const item of items) put(list, "parcel-item", item, "li");
+    }
+    if (note.length) paragraphs(put(inside, "parcel-note"), note);
+    paragraphs(inside, data.body);
+  }
+  function envelopeCard(card, [recipient, ...rows]) {
+    const data = cardFields(rows);
+    const label = put(card, "envelope-label");
+    put(label, "envelope-to", recipient + " 亲启");
+    if (data.first("寄件人")) put(label, "envelope-from", "寄自 " + data.first("寄件人"));
+    if (!data.body.length && !data.first("日期")) return;
+    const inside = disclosure(card, "letter-inside", "拆开信封", "收起信纸");
+    const page = put(inside, "letter-page");
+    if (data.first("日期")) put(page, "letter-date", data.first("日期"));
+    paragraphs(page, data.body);
+  }
+  function callCard(card, [name, ...rows]) {
+    const data = cardFields(rows);
+    avatarSlot(card, name);
+    put(card, "call-name", name);
+    const status = data.first("状态");
+    if (status) put(card, /未接/.test(status) ? "call-state grc-missed" : "call-state", status);
+    const info = put(card, "call-details");
+    fieldList(info, data, ["时间", "通话时长"]);
+    paragraphs(info, data.body);
+  }
+  function forumCard(card, [title, ...rows]) {
+    const data = cardFields(rows);
+    put(card, "forum-label", "校园论坛");
+    put(card, "forum-title", title);
+    const byline = [data.first("作者"), data.first("时间")].filter(Boolean);
+    if (byline.length) put(card, "story-meta", byline.join(" · "));
+    paragraphs(card, data.body);
+    const replies = data.all("回复");
+    if (!replies.length) return;
+    const thread = disclosure(card, "forum-thread", "展开 " + replies.length + " 条楼层回复", "收起楼层回复");
+    replies.forEach((reply, index) => {
+      const [author, ...words] = reply.split(/\s+[／/]\s+/);
+      const row = put(thread, "forum-reply");
+      const head = put(row, "reply-head", words.length ? author : "");
+      put(head, "story-meta", (index + 2) + " 楼", "span");
+      put(row, "reply-body", words.length ? words.join(" / ") : author);
+    });
+  }
+  function diaryCard(card, [author, ...rows]) {
+    const data = cardFields(rows);
+    const header = put(card, "diary-head");
+    put(header, "diary-date", data.first("日期") || author);
+    const context = [data.first("日期") && author, ...data.all("天气", "心情")].filter(Boolean);
+    if (context.length) put(header, "diary-meta", context.join(" · "));
+    paragraphs(put(card, "diary-page"), data.body);
+  }
+  const layouts = {
+    "账单": billCard, "消息": chatCard, "便签": paperCard, "票根": ticketCard, "通知": noticeCard, "录取通知书": letterCard,
+    "校园一卡通": studentCard, "考试成绩单": gradesCard, "朋友圈": momentsCard, "快递包裹": parcelCard,
+    "私人信件": envelopeCard, "手机来电": callCard, "校园论坛": forumCard, "角色日记": diaryCard
+  };
   function render(element, value, streaming) {
     const doc = element.ownerDocument, fragment = doc.createDocumentFragment();
     const segments = parts(value);

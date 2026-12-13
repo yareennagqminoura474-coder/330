@@ -14858,8 +14858,111 @@ details.grc-entry[open] > summary::after { transform: rotate(135deg); }
     border-radius: 50%; font: 700 1.42em/1 KaiTi,serif;
     color: #bc2017; opacity: .5; mix-blend-mode: multiply;
 }
-.grc-campus { margin: 8px -7% 6px; aspect-ratio: 640/146; background: url("./novel-campus.svg?v=1.7.175") center bottom / contain no-repeat; opacity: .77; }
+.grc-campus { margin: 8px -7% 6px; aspect-ratio: 640/146; background: url("./novel-campus.svg?v=1.7.176") center bottom / contain no-repeat; opacity: .77; }
 #phone-screen.dark-mode .gr-card-letter { filter: brightness(.88); }
+.gr-story-card .grc-story-paragraph { margin: .55em 0; }
+.gr-story-card .grc-story-meta { color: var(--sub); font-size: .86em; font-weight: 400; }
+.gr-story-card .grc-story-toggle {
+    color: inherit; font-weight: 600; cursor: pointer;
+    padding: 11px 0; min-height: 44px; box-sizing: border-box;
+}
+.gr-story-card .grc-story-toggle:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.gr-story-card details:not([open]) > .grc-story-toggle .grc-toggle-open,
+.gr-story-card details[open] > .grc-story-toggle .grc-toggle-closed { display: none; }
+.gr-card-student-card {
+    background: #0b3c4a;
+    color: #eff8f8;
+    border: 1px solid #a9d8de66;
+    border-radius: 13px;
+    box-shadow: 0 5px 14px #062b3a26;
+}
+.grc-student-head {
+    display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    padding: 16px 18px;
+    background: repeating-linear-gradient(-54deg, #c6ffff0a 0 1px, transparent 1px 7px), #0f495a;
+    border-bottom: 1px solid #b4dee652;
+}
+.grc-student-school { font-family: "Songti SC", "SimSun", serif; font-size: 1.24em; font-weight: 700; }
+.grc-student-label { font: 500 .7em/1.4 system-ui, sans-serif; letter-spacing: .12em; margin-top: 3px; color: #caf0ee; }
+.grc-student-head .grc-avatar {
+    width: 52px; height: 62px; border: 2px solid #d9ebe9; border-radius: 4px;
+    background-position: center;
+}
+.grc-student-profile { --sub: #bad9df; padding: 7px 18px 12px; }
+#phone-screen.dark-mode .grc-student-profile { --sub: #bad9df; }
+.gr-card-grades {
+    box-sizing: border-box; padding: 16px 15px 13px; border-radius: 3px;
+    border-top: 4px solid #476786; font-size: .88em;
+}
+.grc-exam-title { text-align: center; font-family: "Songti SC", "SimSun", serif; font-size: 1.3em; font-weight: 700; }
+.grc-exam-profile { margin: 8px 0; }
+.grc-exam-table { width: 100%; border-collapse: collapse; margin: 9px 0; table-layout: fixed; }
+.gr-story-card .grc-exam-row .grc-exam-cell { padding: 7px 10px; border: 1px solid var(--edge); text-align: left; color: var(--ink); }
+.gr-story-card .grc-exam-row .grc-exam-cell:last-child { width: 40%; text-align: right; }
+.grc-exam-thead .grc-exam-cell { background: #52769c1d; font-weight: 650; }
+.gr-card-moments, .gr-card-forum { box-sizing: border-box; padding: 14px 15px; }
+.grc-post-head { display: flex; align-items: center; gap: 10px; }
+.grc-post-byline { font-weight: 650; }
+.grc-post-thread { margin-top: 7px; }
+.grc-post-thread[open], .grc-forum-thread[open] { padding-bottom: 6px; }
+.grc-post-thread .grc-story-toggle, .grc-forum-thread .grc-story-toggle { border-top: 1px solid var(--edge); }
+.grc-like-line, .grc-post-comment { background: #5172a011; padding: 6px 9px; }
+.grc-post-comment + .grc-post-comment { border-top: 1px solid var(--edge); }
+.grc-comment-name { color: #315882; font-weight: 650; }
+#phone-screen.dark-mode .grc-comment-name { color: #9ec8f5; }
+.gr-card-parcel {
+    box-sizing: border-box; padding: 20px 15px 10px; color: #342717; border-radius: 4px;
+    background: linear-gradient(90deg,transparent 48%,#a8764166 48% 57%,transparent 57%),
+        repeating-linear-gradient(0deg,#5033160a 0 1px,transparent 1px 4px), #cda775;
+    box-shadow: inset 0 0 0 1px #72543164, 0 3px 8px #48301726;
+}
+.grc-parcel-label { background: #fcfaf5; padding: 10px 12px; border-radius: 2px; box-shadow: 0 1px 3px #5b36152c; }
+.grc-parcel-name { font-weight: 700; border-bottom: 2px solid #5d513d; padding-bottom: 5px; margin-bottom: 5px; }
+.grc-parcel-label .grc-key { color: #655644; }
+.grc-parcel-items { padding: 10px 12px 10px 29px; background: #fff7df; margin: 0 0 7px; }
+.grc-parcel-note { background: #f8e7b8; padding: 4px 12px; font-family: "KaiTi", serif; }
+.gr-card-envelope {
+    box-sizing: border-box; padding: 19px 15px 8px; color: #432d24; border-radius: 4px;
+    background: linear-gradient(150deg,#95613d25 0 23%,transparent 23%),
+        linear-gradient(210deg,#a7754b24 0 23%,transparent 23%), #f3e1c7;
+    box-shadow: inset 0 0 0 1px #97694337, 0 3px 10px #41261b19;
+}
+.grc-envelope-label { margin: 11px auto 6px; text-align: center; font-family: "KaiTi", "Songti SC", serif; }
+.grc-envelope-to { font-size: 1.35em; font-weight: bold; letter-spacing: .09em; }
+.grc-envelope-from { font-size: .91em; color: #695346; }
+.grc-letter-inside .grc-story-toggle, .grc-parcel-inside .grc-story-toggle { text-align: center; }
+.grc-letter-page {
+    background: #fffaf0; border: 1px solid #d1b799;
+    padding: 9px 13px; font: 1.06em/1.9 "KaiTi", "Songti SC", serif; margin-bottom: 7px;
+}
+.grc-letter-date { text-align: right; color: #785746; font-size: .9em; }
+.gr-card-call {
+    box-sizing: border-box; text-align: center; padding: 18px 16px 12px;
+    color: #eff4fa; background: linear-gradient(152deg,#121d28,#243848);
+}
+.gr-card-call .grc-avatar { width: 54px; height: 54px; border-radius: 50%; margin: 0 auto 7px; }
+.grc-call-name { font-size: 1.32em; font-weight: 600; }
+.grc-call-state { font-size: .93em; color: #d7e8ee; }
+.grc-missed { color: #ffb0a5; }
+.grc-call-details .grc-key { color: #bfd2e0; }
+.grc-forum-label { margin: -14px -15px 12px; padding: 8px 15px; color: #fff; background: #234c65; font-size: .88em; font-weight: 600; }
+.grc-forum-title { font-weight: 700; font-size: 1.14em; }
+.grc-forum-reply { padding: 7px 0; border-top: 1px solid var(--edge); }
+.grc-reply-head { display: flex; justify-content: space-between; gap: 8px; font-weight: 650; }
+.grc-reply-head .grc-story-meta { margin-inline-start: auto; }
+.gr-card-diary {
+    box-sizing: border-box; border-radius: 2px 9px 9px 2px;
+    padding: 14px 16px 11px 22px; color: #303b52; background: #faf6e8;
+    border-left: 5px double #b386705c;
+    font-family: "KaiTi", "Songti SC", serif;
+}
+.grc-diary-date { font-weight: 700; font-size: 1.1em; }
+.grc-diary-meta { color: #5d5960; }
+.grc-diary-page .grc-story-paragraph {
+    line-height: 1.9; background: repeating-linear-gradient(transparent 0 calc(1.9em - 1px),#697b9b45 calc(1.9em - 1px) 1.9em);
+}
+#phone-screen.dark-mode .gr-card-envelope, #phone-screen.dark-mode .gr-card-parcel,
+#phone-screen.dark-mode .gr-card-diary { filter: brightness(.88); }
 .gr-chapter-text .gr-dialogue,
 #gr-live-preview-content .gr-dialogue {
     color: #9a4c22;
