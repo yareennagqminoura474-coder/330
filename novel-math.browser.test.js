@@ -124,9 +124,40 @@ const { chromium } = require("playwright-core");
     const bare = await reader.evaluate(node => {
       const source = '翻开手机。<div class="phone-widget"><div class="balance">¥123.00</div><div>早餐 <span>¥10</span></div></div>放回口袋。';
       EPhoneNovelPresentation.render(node, source);
-      return [node.textContent, node.querySelector(".gr-card-bill").textContent];
+      return [node.firstChild.textContent, node.querySelector(".grc-total").textContent,
+        node.querySelector(".grc-payee").textContent, node.querySelector(".grc-amount").textContent, node.lastChild.textContent];
     });
-    assert.deepEqual(bare, ["翻开手机。账单¥123.00早餐 ¥10放回口袋。", "账单¥123.00早餐 ¥10"]);
+    assert.deepEqual(bare, ["翻开手机。", "¥123.00", "早餐", "¥10", "放回口袋。"]);
+    const rich = await reader.evaluate(node => {
+      const api = EPhoneNovelPresentation;
+      const source = "【账单｜零花钱账户｜余额 ¥534,200.00｜转账汇入 / +¥500,000.00 / 今天 10:05 / 备注：中考奖励｜早餐 / −¥12.00 / 昨天 08:15】";
+      api.renderStream(node, source.slice(0, 22));
+      api.renderStream(node, source);
+      const preview = node.innerHTML;
+      api.render(node, source);
+      const same = node.innerHTML === preview;
+      const get = selector => node.querySelector(selector)?.textContent;
+      const eye = node.querySelector("button.grc-eye");
+      eye.click();
+      const hidden = get(".grc-total");
+      eye.click();
+      node.querySelector("summary.grc-transfer").click();
+      const account = [hidden, get(".grc-total"), get(".grc-amount.grc-in"), get(".grc-amount.grc-out"),
+        get(".grc-entry[open] .grc-value"), get(".grc-when")];
+      const legacy = '<div class="phone-widget"><div class="title">私人银行</div><div class="balance">¥534,200.00</div><div class="bill-card"><div class="bill-title">转账汇入</div><div class="bill-amount">+¥500,000.00</div><div>2026-12-13 10:05</div><div>备注：中考奖励</div></div></div>';
+      api.render(node, legacy);
+      const old = [get(".grc-total"), get(".grc-payee"), get(".grc-amount"), get(".grc-when"), get(".grc-value")];
+      node.style.width = "240px";
+      api.render(node, "【账单｜城北书店｜−¥68.00｜交易时间：14:20｜支付方式：零钱】\n【消息｜好友｜10:05｜我：出门了。｜好友：好。】\n【票根｜G102｜上海虹桥 → 南京南｜06车 12A】\n【通知｜出行｜08:00｜检票提醒｜请到检票口】\n" + source);
+      const items = [get(".grc-receipt .grc-total"), get(".grc-receipt .grc-value"), get(".grc-mine .grc-bubble"),
+        get(".grc-station"), get(".grc-push-time"), node.scrollWidth <= node.clientWidth + 1];
+      node.style.removeProperty("width");
+      return { same, account, old, items };
+    });
+    assert.equal(rich.same, true);
+    assert.deepEqual(rich.account, ["••••••", "¥534,200.00", "+¥500,000.00", "−¥12.00", "中考奖励", "今天 10:05"]);
+    assert.deepEqual(rich.old, ["¥534,200.00", "转账汇入", "+¥500,000.00", "2026-12-13 10:05", "中考奖励"]);
+    assert.deepEqual(rich.items, ["−¥68.00", "14:20", "出门了。", "上海虹桥", "08:00", true]);
     const appendOnly = await page.evaluate(() => {
       const node = document.createElement("div");
       EPhoneNovelPresentation.renderStream(node, "普通正文"); const first = node.firstChild;
