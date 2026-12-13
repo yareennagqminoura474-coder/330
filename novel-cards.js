@@ -1,12 +1,13 @@
 (function (root) {
   "use strict";
-  const types = { "消息": "message", "账单": "bill", "便签": "note", "通知": "notice", "票根": "ticket" };
-  const marker = /【(消息|账单|便签|通知|票根)[｜|]|\x60{3}\s*html\b|<!doctype\s+html\b|<html\b|<div\s+class=["']phone-widget["']/ig;
+  const types = { "消息": "message", "账单": "bill", "便签": "note", "通知": "notice", "票根": "ticket", "录取通知书": "letter" };
+  const marker = /【(消息|账单|便签|通知|票根|录取通知书)[｜|]|\x60{3}\s*html\b|<!doctype\s+html\b|<html\b|<div\s+class=["']phone-widget["']/ig;
   function guidance(enabled) {
     return "正文内禁止输出网页源码、HTML、CSS、脚本和代码围栏。" + (enabled
-      ? "当人物实际查看消息、账单、便签、通知或票根时，可在段落间独立一行写【类型｜标题或发件人｜内容｜可选的其他明细】。每章最多两张，不重复叙述，不为插卡强加情节。按场景选格式，缺失字段省略，金额和时间须符合情节，不编造余额、卡号、流水号。\n" +
+      ? "当人物实际查看消息、账单、便签、通知、录取通知书或票根时，可在段落间独立一行写【类型｜标题或发件人｜内容｜可选的其他明细】。每章最多两张，不重复叙述，不为插卡强加情节。按场景选格式，缺失字段省略，金额和时间须符合情节，不编造余额、卡号、流水号。纸质录取信用【录取通知书｜学校名｜收件人称呼｜录取正文｜报到时间：…｜报到地点：…】，仅手机推送用通知。\n" +
         "【账单｜账户名｜余额 ¥金额｜交易对象 / 带正负号的金额 / 时间 / 备注】每笔用｜分隔。单笔用【账单｜商户或对方｜带正负号的金额｜交易时间：…｜支付方式：…｜备注：…】。\n" +
-        "【消息｜联系人或群名｜时间｜姓名：原话｜我：回复】我指看手机的人。【票根｜车次或片名｜出发站 → 到达站或影院｜日期时间｜座位】【便签｜称呼｜正文｜署名】【通知｜应用名｜时间｜标题｜内容】。"
+        "购物账单必须逐件列出，即使一起支付，每种商品各占一条，带品名、数量和该项实付金额，配送费单列，不能只写总价。格式【账单｜商户｜合计 −¥总价｜商品：品名 / −¥该项金额 / 数量｜商品：另一品名 / −¥该项金额 / 数量｜交易时间：…】。合计仅供核对，不重复入账。\n" +
+        "【消息｜联系人或群名｜时间｜姓名：原话｜我（姓名）：回复】括号中写看手机的角色本名，每条消息都标发言人。【票根｜车次或片名｜出发站 → 到达站或影院｜日期时间｜座位】【便签｜称呼｜正文｜署名】【通知｜应用名｜时间｜标题｜内容】。"
       : "只写普通小说段落，不插入小卡片。");
   }
 
@@ -160,9 +161,60 @@
       /购物|超市|商店|商城|书店/.test(name) || dir === "neutral" ? "shop" : dir;
     icon(put(parent, "badge grc-" + type), type);
   }
+  function itemNames(name) {
+    return name.split(/\s*(?:、|[+＋](?!\s*[\d¥￥]))\s*/).filter(Boolean);
+  }
+  function splitPurchases(line) {
+    const pieces = line.split(/\s*(?:[、；;，]|,(?!\d))\s*/);
+    return pieces.length > 1 && pieces.every(value => transaction(value)?.name) ? pieces : [line];
+  }
+  function purchaseList(card, items) {
+    const list = put(card, "items");
+    for (const { name, amount, extra } of items) {
+      const row = put(list, "item");
+      const product = put(row, "product", name);
+      if (extra.length) put(product, "quantity", extra.join(" · "));
+      put(row, "price", amount || "未列单价");
+    }
+  }
+  function shoppingReceipt(card, title, lines) {
+    const items = [], details = [];
+    let total = "";
+    for (const value of lines) {
+      const line = value.replace(/^(?:商品(?:说明|明细)?|品名|购物清单)[：:]\s*/, "");
+      const tx = transaction(line);
+      if (!total && (tx && (!tx.name || /^(?:总计|合计|实付|总价|支付金额)[：:]?$/.test(tx.name)) || justNumber.test(line))) {
+        total = tx?.amount || line;
+      } else if (line === value && /^(?:备注|交易时间|时间|订单号|支付方式|付款方式|交易状态|说明)[：:]/.test(line)) {
+        details.push(value);
+      } else if (tx?.name || line !== value) {
+        const name = (tx?.name || line).replace(/[：:]$/, "");
+        const names = itemNames(name);
+        if (names.length > 1) {
+          for (const part of names) items.push({ name: part, extra: [] });
+          if (tx) details.push(name + " 合计 " + tx.amount);
+        } else items.push({ name, amount: tx?.amount, extra: tx?.extra || [] });
+      } else details.push(value);
+    }
+    if (!items.length && total && itemNames(title).length > 1) {
+      for (const name of itemNames(title)) items.push({ name, extra: [] });
+      title = "购物小票";
+    }
+    if (!items.length) return false;
+    card.classList.add("grc-purchase");
+    put(card, "store", title);
+    purchaseList(card, items);
+    if (total) {
+      const row = put(card, "paid", "合计");
+      put(row, "total", total);
+    }
+    for (const value of details) field(card, value);
+    return true;
+  }
   function billCard(card, rows) {
-    const lines = rows.slice();
-    let title = lines.shift();
+    const [heading, ...raw] = rows;
+    const lines = raw.flatMap(splitPurchases);
+    let title = heading;
     if (/^(?:.*余额\s*[：:]?\s*)?[¥￥$€£]\s*[\d,.]+$/.test(title)) {
       lines.unshift(title);
       title = "账单";
@@ -172,6 +224,10 @@
     const main = explicit ? { name: explicit[1], amount: explicit[2], extra: [] } : transaction(first);
     const account = explicit || /账户|钱包|银行卡|银行|明细|账单/.test(title) && direction(first) === "neutral" && !main?.name;
     const ledger = lines.slice(1).some(line => transaction(line)?.name && !/^(备注|说明|优惠|手续费)[：:]/.test(line));
+    const shopping = lines.some(value => /^(?:合计|总价|总计|商品[：:]|购物清单|商品明细|商品说明[：:].*、)/.test(value))
+      || itemNames(title).length > 1 || lines.length > raw.length
+      || ledger && (!main?.name || /购物|书店|商店|超市|商城|小票/.test(title));
+    if (!account && shopping && shoppingReceipt(card, title, lines)) return;
     if (!account && !ledger && (main || justNumber.test(first))) {
       card.classList.add("grc-receipt");
       const amount = main?.amount || first;
@@ -227,11 +283,96 @@
       put(desc, "payee", name || ({ in: "收入", out: "支出", neutral: "交易" })[dir]);
       if (when) put(desc, "when", when.replace(/^(?:交易)?时间[：:]\s*/, ""));
       put(row, "amount grc-" + dir, amount);
+      const bundled = itemNames(name);
+      if (bundled.length > 1) purchaseList(list, bundled.map(name => ({ name, extra: [] })));
       if (fields.length) {
         const info = put(entry, "info");
         for (const value of fields) field(info, value);
       }
     }
+  }
+  // Bind only the selected cast to this reader mount. Never treat a name or
+  // a URL printed in generated text as a source for loading an image.
+  const readers = new WeakMap();
+  const cleanName = name => String(name || "").normalize("NFKC").trim();
+  function castIndex({ selectedIds, chats, npcs, defaults }) {
+    const people = new Map(), names = new Map(), photos = new Map();
+    const identity = root.ephonePlayerIdentity;
+    const byId = new Map(chats.map(chat => [String(chat.id), chat]));
+    const npcById = new Map(npcs.map(npc => ["npc_" + npc.id, npc]));
+    function add(key, person, member) {
+      const obj = people.get(key) || { key, name: person?.originalName || person?.name || member?.originalName || member?.groupNickname };
+      people.set(key, obj);
+      for (const candidate of [person?.originalName, person?.name, member?.originalName, member?.groupNickname, member?.name]) {
+        const name = cleanName(candidate);
+        if (name) names.set(name, names.has(name) && names.get(name) !== obj ? null : obj);
+      }
+      const valid = url => typeof url === "string" && !defaults.includes(url) && /^(?:https?:\/\/|data:image\/|blob:)/i.test(url);
+      const photo = [person?.settings?.aiAvatar, person?.avatar, member?.avatar].find(valid);
+      if (!obj.photo && photo) {
+        obj.photo = photo;
+        photos.set(photo, (photos.get(photo) || 0) + 1);
+      }
+    }
+    for (const id of selectedIds) {
+      const npc = npcById.get(String(id));
+      if (npc) { add(identity.personKey(npc, "npc"), npc); continue; }
+      const chat = byId.get(String(id));
+      if (!chat) continue;
+      if (!chat.isGroup && !chat.isSpectatorGroup) { add(identity.personKey(chat), chat); continue; }
+      for (const member of chat.members || []) {
+        const linked = identity.memberSource(member, chats, npcs);
+        add(linked ? identity.personKey(linked.record, linked.type) : identity.memberKey(member, chats, npcs), linked?.record, member);
+      }
+    }
+    // A shared placeholder is not a distinguishing portrait.
+    for (const person of people.values()) if (photos.get(person.photo) > 1) person.photo = "";
+    return names;
+  }
+  function bindAvatars(host, load) { readers.set(host, { load }); }
+  function portrait(avatar, person) {
+    const seed = person?.key || cleanName(avatar.dataset.sender);
+    let hash = 2166136261;
+    for (const c of seed) hash = Math.imul(hash ^ c.codePointAt(0), 16777619) >>> 0;
+    hash = Math.imul(hash ^ (hash >>> 16), 0x7feb352d);
+    hash = Math.imul(hash ^ (hash >>> 15), 0x846ca68b);
+    hash = (hash ^ (hash >>> 16)) >>> 0;
+    const hue = hash % 360;
+    const ears = [
+      "M9 22 7 6Q15 7 21 15M30 14Q37 7 42 6L40 23",
+      "M14 19Q4 0 14 2Q20 2 21 15M28 15Q30 0 36 2Q43 4 35 20",
+      "M9 24C-4 11 13 2 19 16M31 16C37 2 53 11 40 24",
+      "M12 15Q-2 14 4 38Q10 41 15 30M36 15Q51 14 45 38Q40 41 34 30"
+    ];
+    const fur = ["#fffaf0","#f9cf93","#ead6ba","#e3e3ef","#ffdacc"][(hash >>> 8) % 5];
+    const ink = "#493533";
+    // Fixed vector artwork, parameterized only by numeric hashes and palettes.
+    const drawing = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" fill="hsl(' + hue + ',51%,76%)"/>' +
+      '<g stroke="' + ink + '" stroke-width="1.7" stroke-linecap="round" fill="' + fur + '"><path d="' + ears[(hash >>> 8) % 4] + '"/><path d="M7 49Q7 39 17 37H31Q41 39 41 49" fill="hsl(' + ((hue+47)%360) + ',53%,55%)"/>' +
+      '<path d="M6 28C7 6 40 6 42 28C46 45 2 45 6 28Z"/><path fill="none" d="M20 30q2 4 4 0 2 4 4 0"/></g>' +
+      '<path fill="' + ink + '" d="M14 25a1.7 2.4 0 1 0 3.4 0a1.7 2.4 0 1 0-3.4 0M31 25a1.7 2.4 0 1 0 3.4 0a1.7 2.4 0 1 0-3.4 0M22 27h4l-2 3Z"/><path stroke="#ef9c8d" stroke-width="3" stroke-linecap="round" d="M11 30h3m20 0h3"/>' +
+      (hash & 1 ? '<g stroke="#423c39" stroke-width="1.6" fill="none"><circle cx="16" cy="25" r="6"/><circle cx="32" cy="25" r="6"/><path d="M22 25h4"/></g>' : "") + '</svg>';
+    avatar.style.backgroundImage = 'url("data:image/svg+xml,' + encodeURIComponent(drawing) + '")';
+    if (!person?.photo) return;
+    const image = put(avatar, "portrait", "", "img");
+    image.alt = "";
+    image.referrerPolicy = "no-referrer";
+    image.onerror = () => image.remove();
+    image.src = person.photo;
+  }
+  function applyAvatars(element) {
+    const avatars = element.querySelectorAll(".grc-avatar");
+    if (!avatars.length) return;
+    const host = element.closest("#gr-reader-content");
+    const state = readers.get(host);
+    const draw = (el, names) => portrait(el, names?.get(cleanName(el.dataset.sender)));
+    for (const el of avatars) draw(el, state?.names);
+    if (!state || state.pending) return;
+    state.pending = Promise.resolve().then(state.load).then(data => {
+      if (!data || readers.get(host) !== state) return;
+      state.names = castIndex(data);
+      for (const el of host.querySelectorAll(".grc-avatar")) draw(el, state.names);
+    }).catch(() => { /* The local portraits remain available offline. */ });
   }
   function chatCard(card, [name, ...lines]) {
     const head = put(card, "chat-title");
@@ -239,14 +380,17 @@
     const [contact, stamp] = name.split(/\s*·\s*(?=\d{1,2}:\d\d$)/);
     put(head, "contact", contact);
     if (stamp) lines.unshift(stamp);
+    const viewer = lines.map(line => /^我[（(]([^）)]+)[）)]\s*[：:]/.exec(line)?.[1]).find(Boolean);
     for (const line of lines) {
       if (time.test(line)) { put(card, "stamp", line); continue; }
-      const match = /^([^：:，。！？]{1,12})[：:]\s*(.+)$/.exec(line);
-      const sender = match?.[1] || contact, mine = sender === "我";
+      const match = /^([^：:，。！？]{1,32})[：:]\s*(.+)$/.exec(line);
+      const label = match?.[1].trim() || contact;
+      const mine = label === "我" || /^我[（(].+[）)]$/.test(label);
+      const sender = /^我[（(]([^）)]+)[）)]$/.exec(label)?.[1] || (mine && viewer ? viewer : label);
       const row = put(card, mine ? "chat-row grc-mine" : "chat-row");
       const avatar = put(row, "avatar");
       avatar.setAttribute("aria-hidden", "true");
-      avatar.style.setProperty("--shade", (sender.codePointAt(0) * 37 % 360) + "deg");
+      avatar.dataset.sender = sender;
       const stack = put(row, "chat-stack");
       if (match && sender !== contact && !mine) put(stack, "sender", sender);
       put(stack, "bubble", match?.[2] || line);
@@ -273,7 +417,44 @@
     put(card, "salutation", title);
     for (const line of lines) put(card, "hand", line);
   }
+  function letterCard(card, [office, ...lines]) {
+    card.classList.remove("gr-card-notice");
+    card.classList.add("gr-card-letter");
+    card.setAttribute("aria-label", "录取通知书");
+    const school = office.replace(/(?:招生办公室|招生办|招生处|招生委员会)$/, "") || office;
+    const paper = put(card, "paper");
+    put(paper, "school", school);
+    put(paper, "letter-title", "录取通知书");
+    const body = put(paper, "letter-body");
+    let addressed = false;
+    for (let line of lines) {
+      line = line.replace(/^录取通知书[：:]?\s*/, "");
+      if (!line) continue;
+      if (!addressed) {
+        const greeting = /^((?:亲爱的|尊敬的)?[^，。！：:]{1,20}(?:同学|同學|考生|先生|女士))[：:，,]?\s*/.exec(line);
+        if (greeting) {
+          put(body, "recipient", greeting[1] + "：");
+          line = line.slice(greeting[0].length);
+        }
+        addressed = true;
+      }
+      if (!line) continue;
+      const report = /^((?:报到|报道|入学|注册)(?:时间|地点|须知|日期|安排))[：:]\s*(.*)/.exec(line);
+      if (report) {
+        const row = put(body, "report");
+        put(row, "report-key", report[1], "span");
+        put(row, "report-text", report[2], "span");
+      } else put(body, "letter-line", /录取$/.test(line) ? line + "。" : line);
+    }
+    const signature = put(paper, "signature", office);
+    put(signature, "seal", "录取").setAttribute("aria-hidden", "true");
+    put(paper, "campus").setAttribute("aria-hidden", "true");
+  }
   function noticeCard(card, [app, ...lines]) {
+    const text = lines.join(" ");
+    if (/录取通知书/.test(text) || (/招生|学校|中学|附中|大学|学院/.test(app)
+      && /正式录取|已被.{0,32}录取|我校.{0,24}录取/.test(text) && /同学|考生|报到/.test(text)
+      && !time.test(lines[0]))) return letterCard(card, [app, ...lines]);
     const type = /银行|支付|钱包/.test(app) ? "bank" : /铁路|车票|出行/.test(app) ? "rail" : /短信|信息|消息/.test(app) ? "bubble" : "bell";
     icon(put(card, "app-icon grc-" + type), type);
     const content = put(card, "push");
@@ -283,7 +464,7 @@
     if (lines.length > 1) put(content, "push-title", lines.shift());
     for (const line of lines) put(content, "push-line", line);
   }
-  const layouts = { "账单": billCard, "消息": chatCard, "便签": paperCard, "票根": ticketCard, "通知": noticeCard };
+  const layouts = { "账单": billCard, "消息": chatCard, "便签": paperCard, "票根": ticketCard, "通知": noticeCard, "录取通知书": letterCard };
   function render(element, value, streaming) {
     const doc = element.ownerDocument, fragment = doc.createDocumentFragment();
     const segments = parts(value);
@@ -298,10 +479,11 @@
       fragment.append(card);
     }
     element.replaceChildren(fragment);
+    applyAvatars(element);
     // Once a card is followed by ordinary prose it can stay mounted while
     // the remaining text arrives. Leave possible closing fences unsettled.
     const tail = segments.at(-1);
     return typeof tail === "string" && /[^\s\x60]/.test(tail) ? value.length - tail.length : null;
   }
-  root.EPhoneNovelCards = Object.freeze({ guidance, has, render, plain });
+  root.EPhoneNovelCards = Object.freeze({ guidance, has, render, plain, bindAvatars });
 })(window);

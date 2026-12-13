@@ -7,7 +7,7 @@ const { chromium } = require("playwright-core");
     const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
     const file = path.resolve(__dirname, "." + (pathname === "/" ? "/index.html" : pathname));
     if (!file.startsWith(__dirname + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return res.writeHead(404).end();
-    res.setHeader("Content-Type", file.endsWith(".js") ? "application/javascript" : file.endsWith(".css") ? "text/css" : file.endsWith(".woff2") ? "font/woff2" : "text/html");
+    res.setHeader("Content-Type", file.endsWith(".js") ? "application/javascript" : file.endsWith(".css") ? "text/css" : file.endsWith(".woff2") ? "font/woff2" : file.endsWith(".svg") ? "image/svg+xml" : "text/html");
     res.end(fs.readFileSync(file));
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
@@ -158,6 +158,29 @@ const { chromium } = require("playwright-core");
     assert.deepEqual(rich.account, ["••••••", "¥534,200.00", "+¥500,000.00", "−¥12.00", "中考奖励", "今天 10:05"]);
     assert.deepEqual(rich.old, ["¥534,200.00", "转账汇入", "+¥500,000.00", "2026-12-13 10:05", "中考奖励"]);
     assert.deepEqual(rich.items, ["−¥68.00", "14:20", "出门了。", "上海虹桥", "08:00", true]);
+    const inserts = await reader.evaluate(node => {
+      const api = EPhoneNovelPresentation;
+      const letter = "【通知｜省大附中招生办｜林澈同学：祝贺你以中考总分741分被我校高一年级正式录取｜报到时间：8月31日上午8:30-11:30（全寄宿制，请携带体检表及个人生活用品）】";
+      const source = letter + "\n【通知｜铁路出行｜14:00｜检票提醒｜5号检票口】\n【录取通知书｜明湖中学｜小林同学｜你已被录取。】";
+      api.renderStream(node, source);
+      const letters = node.querySelectorAll(".gr-card-letter").length, notices = node.querySelectorAll(".gr-card-notice").length;
+      const details = [".grc-school", ".grc-recipient", ".grc-letter-line", ".grc-report-text"].map(sel => node.querySelector(sel).textContent);
+      function prices(value) {
+        api.render(node, value);
+        return [Array.from(node.querySelectorAll(".grc-item"), el => el.textContent),
+          node.querySelector(".grc-paid .grc-total")?.textContent, node.querySelectorAll(".grc-transfer").length];
+      }
+      const receipt = prices("【账单｜书店｜合计 −¥68.00｜商品：素描本 / −¥40.00 / 2 本｜商品：钢笔 / −¥28.00 / 1 支｜配送费：¥0.00】");
+      const old = prices("【账单｜咖啡、面包｜−¥35】");
+      const packed = prices("【账单｜早餐店｜合计 ¥35｜咖啡 ¥25、面包 ¥10】");
+      return { letters, notices, details, receipt, old, packed };
+    });
+    assert.deepEqual(inserts, {
+      letters: 2, notices: 1, details: ["省大附中", "林澈同学：", "祝贺你以中考总分741分被我校高一年级正式录取。", "8月31日上午8:30-11:30（全寄宿制，请携带体检表及个人生活用品）"],
+      receipt: [["素描本2 本−¥40.00", "钢笔1 支−¥28.00", "配送费¥0.00"], "−¥68.00", 0],
+      old: [["咖啡未列单价", "面包未列单价"], "−¥35", 0],
+      packed: [["咖啡¥25", "面包¥10"], "¥35", 0]
+    });
     const appendOnly = await page.evaluate(() => {
       const node = document.createElement("div");
       EPhoneNovelPresentation.renderStream(node, "普通正文"); const first = node.firstChild;
@@ -230,6 +253,26 @@ const { chromium } = require("playwright-core");
     }), 0);
     await page.reload({ waitUntil: "domcontentloaded" }); await page.waitForFunction(() => window.ephoneAppReady); await open();
     assert.equal(await reader.locator(".katex").count(), 11, "existing chapters re-render after re-entry, without regeneration");
+    await page.evaluate(async id => {
+      const photo = color => "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36"><rect width="36" height="36" fill="' + color + '"/></svg>');
+      await window.db.chats.put({ id: "mentor", name: "林清洲", settings: { aiAvatar: photo("teal") }, history: [] });
+      await window.db.npcs.put({ id: 501, name: "林修远", avatar: photo("orange") });
+      await window.db.chats.put({ id: "family", name: "家", isGroup: true, history: [], settings: {}, members: [
+        { id: "mentor", originalName: "林清洲", groupNickname: "爸爸" },
+        { id: "npc_501", originalName: "林修远", groupNickname: "哥哥", isNpc: true }
+      ] });
+      const story = await window.db.grStories.get(id);
+      await window.db.grStories.update(id, { settings: { ...story.settings, charIds: ["family"] },
+        chapters: [{ ...story.chapters[0], content: "【消息｜家｜林清洲：出门了。｜爸爸：带好钥匙。｜我（林修远）：收到。｜林澈：好。｜林溪：好。｜林澈：等等！】" }] });
+    }, id);
+    await open();
+    await page.waitForFunction(() => document.querySelectorAll(".gr-chapter-text .grc-portrait").length === 3, null, { timeout: 4000 });
+    const photos = await reader.locator(".grc-avatar").evaluateAll(nodes => nodes.map(n => n.querySelector("img")?.src || n.style.backgroundImage));
+    assert.match(photos[0], /teal/);
+    assert.equal(photos[0], photos[1]);
+    assert.match(photos[2], /orange/);
+    assert.notEqual(photos[3], photos[4]);
+    assert.equal(photos[3], photos[5]);
     assert.deepEqual(unexpected, []); assert.deepEqual(errors, []);
     console.log("PASS: mobile reader chemistry, units, fractions, roots, sets, integrals, matrices, all delimiters, local fonts, preserved original/unsupported text, streaming fragments and safe reload without API calls");
   } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }

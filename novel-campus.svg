@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 640 146" fill="none" stroke="#a27438" stroke-width="1.35" stroke-linejoin="round">
+ <defs>
+  <g id="window">
+   <path d="M0 0h12v21H0zM-2-2h16M-2 23h16M6 0v21M0 8h12"/>
+  </g>
+  <g id="floor">
+   <use xlink:href="#window"/><use xlink:href="#window" x="24"/><use xlink:href="#window" x="48"/><use xlink:href="#window" x="72"/><use xlink:href="#window" x="96"/><use xlink:href="#window" x="120"/>
+  </g>
+  <g id="tree">
+   <path d="M0 0q4-43 0-63M-4 0q5-39-18-53M1-24q6-20 22-26M1-36l9-19M-5-32l-16-4M-10-40l-1-13M9-41l11 1"/>
+   <path d="M-5-24Q-19-18-22-27C-38-25-40-39-33-42Q-41-51-31-57Q-32-66-22-66Q-16-79-5-74Q8-86 14-70Q29-72 28-59Q41-57 33-45C42-34 31-26 24-28Q18-16 4-25" fill="#c8994e" fill-opacity=".09"/>
+   <path d="M-27-53q4-8 8-4m10-10q10-8 14 0m16 4q-10 1-8 9M-31-36q3 6 8 5m41 0q6 2 10-4"/>
+  </g>
+  <g id="wing">
+   <path d="M390 140V68h164v72M388 71h169M390 105h164M390 108h164M401 68v72M542 68v72M390 67l19-15h128l25 15zM405 58h140M400 62h152M395 54v-9h12v8M392 45h18v-4h-18z"/>
+   <use xlink:href="#floor" x="406" y="78"/><use xlink:href="#floor" x="406" y="113"/>
+   <use xlink:href="#tree" transform="translate(570 141) scale(1.17)"/>
+   <use xlink:href="#tree" transform="translate(512 141) scale(.72)"/>
+   <use xlink:href="#tree" transform="translate(611 141) scale(.82)"/>
+   <path d="M393 142q20-21 48-9q13-10 41-1q21-7 42 2q11-12 28-5q18-8 33 1q12-10 36 0l19-1v13Z" fill="#f8eed9"/>
+  </g>
+  <g id="column"><path d="M0 0h9v4H0zM2 4v45h5V4M0 49h9v4H0z"/></g>
+  <g id="door"><path d="M0 0v-30a8 8 0 0 1 16 0V0M0-25h16M8-38V0"/></g>
+ </defs>
+ <path d="M300 58V22h40v36M295 22h50L320 7zM320 7V0M294 25h52M295 48h50"/>
+ <circle cx="320" cy="36" r="9"/><path d="M320 29v7l5 3"/>
+ <use xlink:href="#wing"/><use xlink:href="#wing" transform="translate(640 0) scale(-1 1)"/>
+ <path d="M250 141V74h140v67M241 74l79-25 79 25zM261 71l59-18 59 18zM242 78h156M253 82h134M250 135h140M242 139h156M0 142h640M39 146h562"/>
+ <circle cx="320" cy="64" r="5"/>
+ <use xlink:href="#column" x="255" y="82"/><use xlink:href="#column" x="277" y="82"/>
+ <use xlink:href="#column" x="300" y="82"/><use xlink:href="#column" x="331" y="82"/>
+ <use xlink:href="#column" x="354" y="82"/><use xlink:href="#column" x="376" y="82"/>
+ <use xlink:href="#door" x="312" y="135"/><use xlink:href="#door" x="271" y="135"/><use xlink:href="#door" x="353" y="135"/>
+ <path d="M73 30q14-2 19 6q5-10 19-10M117 16q7 1 11 7q5-9 14-8M481 26q9-3 17 4q6-9 16-10" stroke-width="2"/>
+</svg>

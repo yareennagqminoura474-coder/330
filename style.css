@@ -14739,14 +14739,10 @@ details.grc-entry[open] > summary::after { transform: rotate(135deg); }
 .grc-stamp { font-size: .8em; color: var(--sub); margin-top: 11px; text-align: center; }
 .grc-chat-row { display: flex; align-items: flex-start; gap: 10px; margin: 12px 13px 0; }
 .grc-avatar {
-    width: 35px; height: 35px; flex: none; border-radius: 6px;
-    background:
-      linear-gradient(147deg, transparent 55%,#0b454a 56%),
-      linear-gradient(36deg, #39706b 40%,transparent 41%),
-      radial-gradient(circle at 57% 30%, #fff9d5 12%, transparent 13%),
-      linear-gradient(#72baca,#ffd8a0);
-    filter: hue-rotate(var(--shade));
+    width: 37px; height: 37px; flex: none; border-radius: 7px;
+    overflow: hidden; background-size: cover;
 }
+.grc-portrait { display: block; width: 100%; height: 100%; object-fit: cover; }
 .grc-chat-stack { max-width: 76%; }
 .grc-sender { font-size: .8em; color: var(--sub); margin: -2px 0 3px; }
 .grc-bubble { position: relative; background: var(--paper); border-radius: 6px; padding: 7px 11px; color: var(--ink); }
@@ -14757,7 +14753,6 @@ details.grc-entry[open] > summary::after { transform: rotate(135deg); }
 .grc-mine { flex-direction: row-reverse; }
 .grc-mine .grc-bubble { background: #95ec69; color: #112115; }
 .grc-mine .grc-bubble::before { left: auto; right: -4px; }
-.grc-mine .grc-avatar { background: radial-gradient(circle at 38% 33%,#fff6cb 17%,transparent 18%), linear-gradient(162deg,transparent 51%,#668caf 52% 64%,#214366 65%),#ffbca4; }
 .gr-card-ticket {
     background: repeating-linear-gradient(130deg,transparent 0 4px,#07649e07 4px 5px),linear-gradient(#d4ecff,#f4fafe);
     color: #143653; border-radius: 6px;
@@ -14802,6 +14797,69 @@ details.grc-entry[open] > summary::after { transform: rotate(135deg); }
 #phone-screen.dark-mode .gr-card-notice { background: #2b333e; }
 #phone-screen.dark-mode .gr-card-note { filter: brightness(.82); }
 #phone-screen.dark-mode .gr-card-ticket { filter: brightness(.84); }
+.grc-purchase {
+    box-sizing: border-box; padding: 16px 17px 25px; color: var(--ink); border-radius: 5px;
+    mask: linear-gradient(black 0 0) top / 100% calc(100% - 5px) no-repeat,
+          radial-gradient(circle at center bottom,transparent 4px,black 4.6px) bottom / 12px 7px repeat-x;
+}
+.grc-store { text-align: center; font-weight: 650; font-size: 1.08em; margin-bottom: 13px; }
+.grc-items { border-top: 1px dashed #8492a566; }
+.grc-item, .grc-paid { display: flex; gap: 12px; align-items: baseline; justify-content: space-between; padding: 11px 0; }
+.grc-item + .grc-item { border-top: 1px solid var(--edge); }
+.grc-quantity { font-size: .85em; color: var(--sub); }
+.grc-price { flex: none; max-width: 49%; text-align: right; font-weight: 550; }
+.grc-paid { border-top: 1px dashed #8492a566; font-weight: 600; }
+.grc-paid .grc-total { font-size: 1.3em; }
+.gr-card-letter {
+    box-sizing: border-box; padding: 6px; max-width: 385px; border-radius: 2px;
+    background: linear-gradient(111deg,#751915,#b23024 34%,#911c17 61%,#651412);
+    box-shadow: 0 8px 17px -8px #58170859,0 1px 1px #52120955;
+    color: #39251e;
+    font: normal .98em/1.85 "Songti SC","STSong","SimSun",serif;
+}
+.grc-paper {
+    position: relative; isolation: isolate;
+    background: linear-gradient(92deg,#f7e9ce,#fffbef 31%,#fff9e9 63%,#f8ecd1);
+    border: 1px solid #f0ce8b; outline: 1px solid #bf924b; outline-offset: -6px;
+    padding: 24px 8% 0;
+}
+.grc-paper::before, .grc-paper::after {
+    content: ""; position: absolute; height: 12px; width: 12px;
+    border: 3px double #b58540;
+}
+.grc-paper::before { left: 5px; top: 5px; border-left: none; border-top: none; }
+.grc-paper::after { right: 5px; top: 5px; border-right: none; border-top: none; }
+.grc-school, .grc-letter-title { color: #91271e; text-align: center; font-weight: 700; }
+.grc-school { font-size: 1.04em; letter-spacing: .19em; padding-left: .19em; }
+.grc-letter-title {
+    font-size: clamp(21px,8.2cqw,32px); line-height: 1.5;
+    letter-spacing: .21em; padding: 6px 0 13px .21em; border-bottom: 3px double #c49049;
+}
+.grc-letter-body { position: relative; padding-top: 15px; }
+.grc-letter-body::before {
+    content: ""; position: absolute; top: -6px; left: calc(50% - 5px);
+    width: 8px; height: 8px; background: #ba8843; border: 1px solid #fffae9;
+    transform: rotate(45deg); box-shadow: 0 0 0 1px #ba8843;
+}
+.grc-recipient { font-weight: 650; }
+.grc-letter-line { text-indent: 2em; text-align: justify; }
+.grc-report { font-size: .93em; margin-top: 8px; line-height: 1.8; }
+.grc-report-key { font-weight: 650; color: #802019; }
+.grc-report-key::after { content: "："; }
+.grc-report-text { font-variant-numeric: lining-nums; }
+.grc-signature {
+    position: relative; z-index: 1; margin-top: 22px; text-align: right;
+    padding-right: 4.6em; font-size: .93em; letter-spacing: .05em;
+}
+.grc-seal {
+    display: grid; place-items: center; position: absolute; top: 50%; right: 3px;
+    transform: translateY(-50%) rotate(-14deg); width: 2.7em; height: 2.7em;
+    border: 3px double currentColor; outline: 1px solid; outline-offset: -7px;
+    border-radius: 50%; font: 700 1.42em/1 KaiTi,serif;
+    color: #bc2017; opacity: .5; mix-blend-mode: multiply;
+}
+.grc-campus { margin: 8px -7% 6px; aspect-ratio: 640/146; background: url("./novel-campus.svg?v=1.7.175") center bottom / contain no-repeat; opacity: .77; }
+#phone-screen.dark-mode .gr-card-letter { filter: brightness(.88); }
 .gr-chapter-text .gr-dialogue,
 #gr-live-preview-content .gr-dialogue {
     color: #9a4c22;

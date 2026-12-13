@@ -55942,6 +55942,19 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
         _0x32ce26[_0x46aac4(0xe6d)]));
     const _0x3a1dd1 = document["getElementById"](_0x46aac4(0x511));
     _0x3a1dd1["innerHTML"] = "";
+    const castSettings = _0x32ce26.settings || {}, castDb = window.db.spaceProfiles.db;
+    window.EPhoneNovelCards.bindAvatars(_0x3a1dd1, async () => {
+      const selectedIds = castSettings.charIds;
+      if (!selectedIds?.length || castDb !== window.db.spaceProfiles.db ||
+          (castSettings.referenceSpaceDatabase && castSettings.referenceSpaceDatabase !== castDb.name)) return;
+      const npcs = await castDb.npcs.toArray();
+      const cached = _0x5ea3c1.chats || {};
+      const chats = selectedIds.every(id => cached[id] || String(id).startsWith("npc_"))
+        ? Object.values(cached)
+        : await window.EPhoneNovelSources.loadChats(castDb.chats, cached, selectedIds, npcs,
+          { identity: window.ephonePlayerIdentity, groupContext: window.ephoneGroupContext });
+      if (castDb === window.db.spaceProfiles.db) return { selectedIds, chats, npcs, defaults: [_0x310eeb, _0x9a7a97, _0x551d2b] };
+    });
     _ephoneNovelChapterNavigation(_0x32ce26);
     if (displayedChapter?.generating) {
       document.getElementById("gr-chapter-title-display").textContent = displayedChapter.title;
