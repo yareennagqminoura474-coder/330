@@ -55172,8 +55172,12 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       });
     }
   });
+  const novelFocus = window.EPhoneNovelFocus.create(_ephoneNovelReading);
   new MutationObserver(() => {
-    if (!document.getElementById("gr-reader-screen").classList.contains("active")) void _ephoneNovelReading.flush(false);
+    if (!document.getElementById("gr-reader-screen").classList.contains("active")) {
+      novelFocus.exit();
+      void _ephoneNovelReading.flush(false);
+    }
   }).observe(document.getElementById("gr-reader-screen"), { attributes: true, attributeFilter: ["class"] });
   const _ephoneChapterBusy = id => _0x5576d5.isGenerating && _0x5576d5.generatingStoryId === id || _ephoneNovelChapterMutation !== null && _ephoneNovelChapterMutation === id || _ephoneNovelMemoryJob?.id === id;
   async function _ephoneChapterTarget(index, expected) {
@@ -55880,6 +55884,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     const following = chapters[index + 1];
     next.hidden = Boolean(chapters[index]?.generating || chapters[index]?.sceneInterruptionPending);
     next.textContent = following?.generating ? "查看生成中的下一章" : following ? "下一章" : "续写下一章";
+    novelFocus.chapter(index, chapters[index], following && !next.hidden);
     next.onclick = () => {
       if (following) return _0x5dec3b(story.id, index + 1, following.generating ? { preview: true } : {});
       controls.style.display = "flex";
@@ -55892,6 +55897,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     }
   }
   async function _0x5dec3b(_0x154236, _0x29d7a8, options = {}) {
+    novelFocus.pause();
     const request = ++_ephoneNovelReaderRequest;
     await _ephoneNovelReading.flush();
     if (request !== _ephoneNovelReaderRequest) return;
@@ -57168,6 +57174,12 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     syncReadingActions(id);
     const range = body && excerptRange(body, source.quote, source.offset);
     if (!range) { alert("已打开章节，当前版本中未找到这段原文。"); return; }
+    // The hit can be inside a folded letter, comments or receipt details.
+    for (const node of [range.startContainer, range.endContainer]) {
+      for (let el = node.parentElement; el && el !== body; el = el.parentElement) {
+        if (el.tagName === "DETAILS") el.open = true;
+      }
+    }
     const top = readerHost.scrollTop + range.getBoundingClientRect().top - readerHost.getBoundingClientRect().top - readerHost.clientHeight / 4;
     const story = await _0x24f906.grStories.get(id);
     if (!_ephoneNovelReaderIsCurrent(id) || _0x5576d5.currentChapterIndex !== index || !story) return;

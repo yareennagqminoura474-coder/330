@@ -309,7 +309,11 @@ const { chromium } = require("playwright-core");
     // Stopping a rewrite saves received prose as the chapter and archives the old text.
     const beforeRewrite = (await story()).chapters, beforeAbortCalls = calls.length, aborted = await start(true); await preview(aborted);
     assert.deepEqual((await story()).chapters, beforeRewrite);
+    await page.locator("#gr-focus-enter").click();
+    assert.ok(await page.locator("#gr-writing-controls").isHidden());
+    assert.ok(await page.locator("#gr-stop-generation-btn").isVisible());
     await page.locator("#gr-stop-generation-btn").click(); await settled();
+    await page.locator("#gr-focus-exit").click();
     saved = await story();
     const previous = saved.chapters;
     assert.deepEqual(previous.slice(0, -1), beforeRewrite.slice(0, -1));

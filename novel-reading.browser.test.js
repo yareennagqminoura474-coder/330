@@ -97,6 +97,87 @@ const { chromium } = require("playwright-core");
     await page.locator("#gr-preview-save").click();
     await until(async () => (await book(ids[2])).readingPosition.chapterIndex === 2, "promoting preview should persist");
     await choose(1); await near(previewOrigin);
+    const focus = id => page.locator("#gr-focus-" + id);
+    const adjust = (id, value) => focus(id).evaluate((el, value) => {
+      el.value = value;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    }, value);
+    const height = (await host.boundingBox()).height;
+    await focus("enter").tap();
+    await near(previewOrigin);
+    // Middle chapters already omit the drafting toolbar.
+    const readingHeight = (await host.boundingBox()).height;
+    assert.ok(readingHeight > height && readingHeight > 700);
+    assert.ok(await page.locator("#gr-chapter-tools").isHidden());
+    await focus("next").tap();
+    await page.waitForFunction(() => document.getElementById("gr-focus-title").textContent.includes("章节3"));
+    assert.ok(await focus("next").isDisabled(), "cannot start a paid continuation in reading mode");
+    await page.locator("#gr-direction-input").evaluate(input => { input.value = "草稿不能丢"; });
+    await scroll(.35);
+    const visibleLine = () => host.evaluate(node => {
+      const text = node.querySelector(".gr-chapter-text").firstChild, range = document.createRange();
+      const top = node.getBoundingClientRect().top + 4;
+      for (let i = 0; i < text.length; i += 8) {
+        range.setStart(text, i); range.setEnd(text, i + 1);
+        if (range.getBoundingClientRect().bottom > top) return i;
+      }
+      return -1;
+    });
+    const line = await visibleLine();
+    await focus("settings").tap();
+    await adjust("size", 22);
+    await adjust("leading", 2.1);
+    await adjust("pace", 10);
+    assert.ok(line > 0 && Math.abs(await visibleLine() - line) <= 32, "resizing keeps the same text in view");
+    await page.locator('#gr-focus-papers [data-paper="night"]').tap();
+    await adjust("position", 50);
+    await focus("done").tap();
+    const halfway = await host.evaluate(el => el.scrollTop);
+    assert.ok(await host.evaluate(el => Math.abs(el.scrollTop / (el.scrollHeight - el.clientHeight) - .5) < .01));
+    await focus("play").tap();
+    await page.waitForFunction(top => document.getElementById("gr-reader-content").scrollTop > top + 10, halfway);
+    await host.tap({ position: { x: 100, y: 100 } });
+    assert.equal(await focus("play").getAttribute("aria-pressed"), "false");
+    const pausedAt = await host.evaluate(el => el.scrollTop);
+    await page.waitForTimeout(200); await near(pausedAt);
+    await focus("play").tap();
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    assert.equal(await focus("play").getAttribute("aria-pressed"), "false");
+    await host.evaluate(el => { el.scrollTop = el.scrollHeight - el.clientHeight - 8; });
+    await focus("play").tap();
+    await page.waitForSelector('#gr-focus-play[aria-pressed="false"]:disabled');
+    assert.equal(await focus("percent").textContent(), "100%");
+    await focus("exit").tap();
+    assert.ok(readingHeight > (await host.boundingBox()).height + 100, "latest chapter reclaims the drafting area");
+    assert.equal(await page.locator("#gr-direction-input").inputValue(), "草稿不能丢");
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => window.ephoneAppReady);
+    await page.setViewportSize({ width: 320, height: 640 });
+    await open("临时翻看的书");
+    await focus("enter").tap();
+    await focus("settings").tap();
+    assert.equal(await focus("size").inputValue(), "22");
+    assert.equal(await focus("pace").inputValue(), "10");
+    assert.equal(await page.locator('#gr-focus-papers [aria-pressed="true"]').getAttribute("data-paper"), "night");
+    for (const id of ["panel", "nav", "head"]) assert.ok(await focus(id).evaluate(el => el.scrollWidth <= el.clientWidth));
+    await focus("reset").tap(); await focus("done").tap();
+    await focus("exit").tap();
+    await page.evaluate(async id => {
+      const story = await window.db.grStories.get(id);
+      story.chapters[0].content += "【私人信件｜小雨｜亲爱的小雨：明天在旧车站见。】" + "一路上都下着雨。".repeat(250);
+      await window.db.grStories.update(id, { chapters: story.chapters });
+    }, ids[2]);
+    await page.locator("#gr-menu-btn").tap(); await page.locator("#gr-book-search").tap();
+    await page.getByRole("searchbox").fill("明天在旧车站见");
+    await page.locator("#gr-local-body div button").first().tap();
+    await page.waitForSelector("#gr-reader-content .gr-card-envelope details[open]");
+    await page.waitForFunction(() => {
+      const host = document.getElementById("gr-reader-content").getBoundingClientRect();
+      const letter = document.querySelector("#gr-reader-content .grc-letter-page").getBoundingClientRect();
+      return letter.top >= host.top && letter.bottom <= host.bottom;
+    });
+    await page.locator("#gr-search-return").tap();
+    await page.waitForFunction(() => document.getElementById("gr-chapter-title-display").textContent === "章节3");
     assert.equal(apiCalls.length, 0); assert.deepEqual(errors, []);
     console.log("PASS: mobile full-app per-book chapter/scroll restoration, reload, fonts, rename, preceding/current chapter deletion, explicit navigation, hidden-page safety and no API requests");
   } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }

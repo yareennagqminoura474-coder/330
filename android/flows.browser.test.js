@@ -57,6 +57,18 @@ test("Android navigation and web ZIP restore use the normal app controls", async
     await page.evaluate(() => window.openGreenRiverScreen());
     await page.locator("#gr-book-list .gr-book-card").first().click();
     await waitVisible(page, "#gr-reader-screen.active");
+    await page.locator("#gr-focus-enter").tap();
+    await page.locator("#gr-focus-settings").tap();
+    await waitVisible(page, "#gr-focus-panel[open]");
+    assert.equal(await back(), true);
+    await page.locator("#gr-focus-panel").waitFor({ state: "hidden" });
+    await waitVisible(page, "#gr-focus-nav");
+    await page.locator("#gr-focus-menu").tap();
+    await waitVisible(page, "#gr-sidebar-overlay.visible");
+    assert.equal(await back(), true);
+    await page.locator("#gr-sidebar-overlay").waitFor({ state: "hidden" });
+    assert.equal(await back(), true);
+    await waitVisible(page, "#gr-reader-screen.active #gr-focus-enter");
     await page.evaluate(() => window.openChapterList());
     await waitVisible(page, "#gr-sidebar-overlay.visible");
     assert.equal(await back(), true);

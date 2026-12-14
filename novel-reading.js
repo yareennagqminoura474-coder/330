@@ -142,12 +142,25 @@
       root.document?.fonts?.ready?.then(() => { if (epoch === token && !current?.interacted) { apply(); restoring = false; capture(); } })?.catch(() => {});
     }
     const interact = () => { if (current && visible()) { current.interacted = true; restoring = false; } };
-    element.addEventListener("scroll", () => { if (!restoring && current && visible() && !blocked(current.id)) { current.interacted = true; capture(); } }, { passive: true });
+    // Slow automatic scrolling emits a scrollend per pixel on some phones.
+    // Checkpoint periodically and once on pause instead of writing the book per pixel.
+    let autoTimer = 0;
+    function autoScroll(on) {
+      if (on && !autoTimer) {
+        interact();
+        autoTimer = setInterval(() => flush(), 5000);
+      } else if (!on && autoTimer) {
+        clearInterval(autoTimer);
+        autoTimer = 0;
+        void flush();
+      }
+    }
+    element.addEventListener("scroll", () => { if (!autoTimer && !restoring && current && visible() && !blocked(current.id)) { current.interacted = true; capture(); } }, { passive: true });
     for (const event of ["pointerdown", "touchstart", "wheel"]) element.addEventListener(event, interact, { passive: true });
-    element.addEventListener("scrollend", () => flush());
+    element.addEventListener("scrollend", () => { if (!autoTimer) void flush(); });
     root.addEventListener?.("pagehide", () => flush(false));
     root.document?.addEventListener("visibilitychange", () => { if (root.document.hidden) flush(false); });
-    return Object.freeze({ latest, mount, flush, unmount, adopt, clearPreview: () => previewPositions.clear(), pause: id => { if (current?.id === id) paused = true; }, resume: () => { paused = false; },
+    return Object.freeze({ latest, mount, flush, unmount, adopt, autoScroll, clearPreview: () => previewPositions.clear(), pause: id => { if (current?.id === id) paused = true; }, resume: () => { paused = false; },
       forget: id => { adopt(id, null); if (current?.id === id) unmount(); } });
   }
   return Object.freeze({ signature, resolve, positionUpdate, create });

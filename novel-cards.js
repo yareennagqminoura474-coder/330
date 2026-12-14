@@ -220,7 +220,7 @@
     for (const value of details) field(card, value);
     return true;
   }
-  function billCard(card, rows) {
+  function billCard(card, rows, previous) {
     const [heading, ...raw] = rows;
     const lines = raw.flatMap(splitPurchases);
     let title = heading;
@@ -258,16 +258,17 @@
       const label = put(head, "balance-label", main?.name?.replace(/[：:]$/, "") || "账户余额");
       const eye = put(label, "eye", "", "button");
       eye.type = "button";
-      eye.setAttribute("aria-label", "隐藏余额");
       const eyePath = icon(eye, "eye");
       const amount = main?.amount || first;
-      const total = put(head, "total", amount);
-      eye.addEventListener("click", () => {
-        const hide = total.textContent === amount;
-        total.textContent = hide ? "••••••" : amount;
-        eye.setAttribute("aria-label", hide ? "显示余额" : "隐藏余额");
-        eyePath.setAttribute("d", hide ? symbols.hidden : symbols.eye);
-      });
+      const total = put(head, "total");
+      const mask = "••••••";
+      function setHidden(hidden) {
+        total.textContent = hidden ? mask : amount;
+        eye.setAttribute("aria-label", hidden ? "显示余额" : "隐藏余额");
+        eyePath.setAttribute("d", hidden ? symbols.hidden : symbols.eye);
+      }
+      setHidden(previous?.querySelector(".grc-account .grc-total")?.textContent === mask);
+      eye.addEventListener("click", () => setHidden(total.textContent !== mask));
       lines.shift();
       if (main?.extra.length) lines.unshift(...main.extra);
     }
@@ -375,7 +376,7 @@
     const host = element.closest("#gr-reader-content");
     const state = readers.get(host);
     const draw = (el, names) => portrait(el, names?.get(cleanName(el.dataset.sender)));
-    for (const el of avatars) draw(el, state?.names);
+    for (const el of avatars) if (!el.style.backgroundImage) draw(el, state?.names);
     if (!state || state.pending) return;
     state.pending = Promise.resolve().then(state.load).then(data => {
       if (!data || readers.get(host) !== state) return;
@@ -473,13 +474,19 @@
     if (lines.length > 1) put(content, "push-title", lines.shift());
     for (const line of lines) put(content, "push-line", line);
   }
-  function cardFields(rows) {
+  function cardFields(rows, singles, repeated = []) {
     const fields = new Map(), body = [];
     for (const line of rows) {
       const pair = /^([^：:]{1,10})[：:]\s*(.+)$/.exec(line);
       if (!pair) { body.push(line); continue; }
-      const [ , label, value ] = pair;
+      const label = pair[1].trim(), value = pair[2];
       if (label === "正文" || label === "内容") { body.push(value); continue; }
+      // A greeting, timestamp or unrecognized label is still story text.
+      // Keep the line intact unless this layout will actually display its value.
+      if (!repeated.includes(label) && (!singles.includes(label) || fields.has(label))) {
+        body.push(line);
+        continue;
+      }
       if (!fields.has(label)) fields.set(label, []);
       fields.get(label).push(value);
     }
@@ -508,20 +515,22 @@
     return toggle;
   }
   function studentCard(card, [school, ...rows]) {
-    const data = cardFields(rows);
+    const labels = ["姓名", "班级", "学号", "余额"];
+    const data = cardFields(rows, [], labels);
     const header = put(card, "student-head");
     const schoolBlock = put(header, "student-school", school);
     put(schoolBlock, "student-label", "校园一卡通");
     if (data.first("姓名")) avatarSlot(header, data.first("姓名"));
     const profile = put(card, "student-profile");
-    fieldList(profile, data, ["姓名", "班级", "学号", "余额"]);
+    fieldList(profile, data, labels);
     paragraphs(profile, data.body);
   }
   function gradesCard(card, [exam, ...rows]) {
-    const data = cardFields(rows);
+    const personal = ["姓名", "班级", "日期"], results = ["总分", "排名", "评语"];
+    const data = cardFields(rows, [], [...personal, "科目", ...results]);
     put(card, "exam-title", exam);
     const profile = put(card, "exam-profile");
-    fieldList(profile, data, ["姓名", "班级", "日期"]);
+    fieldList(profile, data, personal);
     const subjects = data.all("科目");
     if (subjects.length) {
       const table = put(card, "exam-table", "", "table");
@@ -535,11 +544,11 @@
         put(row, "exam-cell", scores.join(" / "), "td");
       }
     }
-    fieldList(card, data, ["总分", "排名", "评语"]);
+    fieldList(card, data, results);
     paragraphs(card, data.body);
   }
   function momentsCard(card, [author, ...rows]) {
-    const data = cardFields(rows);
+    const data = cardFields(rows, ["时间"], ["点赞", "评论"]);
     const head = put(card, "post-head");
     avatarSlot(head, author);
     const byline = put(head, "post-byline", author);
@@ -560,7 +569,7 @@
     }
   }
   function parcelCard(card, [recipient, ...rows]) {
-    const data = cardFields(rows);
+    const data = cardFields(rows, ["快递"], ["寄件人", "物流单号", "物品", "赠言"]);
     const label = put(card, "parcel-label");
     put(label, "parcel-name", data.first("快递") || "快递包裹");
     field(label, "收件人：" + recipient);
@@ -577,7 +586,7 @@
     paragraphs(inside, data.body);
   }
   function envelopeCard(card, [recipient, ...rows]) {
-    const data = cardFields(rows);
+    const data = cardFields(rows, ["寄件人", "日期"]);
     const label = put(card, "envelope-label");
     put(label, "envelope-to", recipient + " 亲启");
     if (data.first("寄件人")) put(label, "envelope-from", "寄自 " + data.first("寄件人"));
@@ -588,7 +597,7 @@
     paragraphs(page, data.body);
   }
   function callCard(card, [name, ...rows]) {
-    const data = cardFields(rows);
+    const data = cardFields(rows, ["状态"], ["时间", "通话时长"]);
     avatarSlot(card, name);
     put(card, "call-name", name);
     const status = data.first("状态");
@@ -598,7 +607,7 @@
     paragraphs(info, data.body);
   }
   function forumCard(card, [title, ...rows]) {
-    const data = cardFields(rows);
+    const data = cardFields(rows, ["作者", "时间"], ["回复"]);
     put(card, "forum-label", "校园论坛");
     put(card, "forum-title", title);
     const byline = [data.first("作者"), data.first("时间")].filter(Boolean);
@@ -616,7 +625,7 @@
     });
   }
   function diaryCard(card, [author, ...rows]) {
-    const data = cardFields(rows);
+    const data = cardFields(rows, ["日期"], ["天气", "心情"]);
     const header = put(card, "diary-head");
     put(header, "diary-date", data.first("日期") || author);
     const context = [data.first("日期") && author, ...data.all("天气", "心情")].filter(Boolean);
@@ -628,20 +637,45 @@
     "校园一卡通": studentCard, "考试成绩单": gradesCard, "朋友圈": momentsCard, "快递包裹": parcelCard,
     "私人信件": envelopeCard, "手机来电": callCard, "校园论坛": forumCard, "角色日记": diaryCard
   };
+  // A chapter gets its own preview element and reader binding. Reuse controls
+  // only when the same preview grows by appending to the previous source.
+  const liveCards = new WeakMap();
   function render(element, value, streaming) {
     const doc = element.ownerDocument, fragment = doc.createDocumentFragment();
+    const reader = readers.get(element.closest("#gr-reader-content"));
+    const last = streaming && liveCards.get(element);
+    const previous = last && last.reader === reader && value.startsWith(last.source) ? last.cards : null;
+    const cards = new Map();
+    let offset = 0;
     const segments = parts(value);
     for (const part of segments) {
+      const start = offset;
+      offset += part.length;
       if (typeof part === "string") { fragment.append(part); continue; }
+      const prior = previous?.get(start);
+      const old = prior?.parentNode === element && prior.getAttribute("aria-label") === part.kind ? prior : null;
+      if (old && Number(old.dataset.sourceLength) === part.length) {
+        cards.set(start, old);
+        fragment.append(old);
+        continue;
+      }
       const card = doc.createElement("aside");
       card.className = "gr-story-card gr-card-" + types[part.kind];
       card.dataset.sourceLength = part.length;
       card.setAttribute("aria-label", part.kind);
-      if (part.rows.length) layouts[part.kind](card, part.rows);
+      if (part.rows.length) layouts[part.kind](card, part.rows, old);
       else put(card, "waiting", streaming ? "正在接收卡片…" : "未收到卡片文字");
+      if (old) {
+        // The last, still-growing card can already have interactive rows.
+        const toggles = old.querySelectorAll("details");
+        card.querySelectorAll("details").forEach((el, i) => { el.open = !!toggles[i]?.open; });
+      }
+      if (streaming) cards.set(start, card);
       fragment.append(card);
     }
     element.replaceChildren(fragment);
+    if (streaming) liveCards.set(element, { reader, source: value, cards });
+    else liveCards.delete(element);
     applyAvatars(element);
     // Once a card is followed by ordinary prose it can stay mounted while
     // the remaining text arrives. Leave possible closing fences unsettled.
