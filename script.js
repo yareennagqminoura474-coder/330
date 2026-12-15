@@ -54944,6 +54944,10 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
   const _ephonePlotNoteSave = document.getElementById("gr-notebook-save");
   const _ephonePlotNoteCancel = document.getElementById("gr-notebook-cancel");
   const _ephonePlotNoteKinds = window.EPhoneNovelContext.notebookKinds;
+  const novelPreferences = window.EPhoneNovelPreferences;
+  const readNovelPreferences = () => novelPreferences.read(_0x24f906.globalSettings);
+  const preferenceCast = book => _ephoneNovelCast(book, window.db.spaceProfiles.db, 0)
+    .then(context => context.people).catch(() => []);
   let _ephonePlotNoteSession = null;
   const noteKnowledge = document.getElementById("gr-notebook-knowledge");
   const noteRestricted = document.getElementById("gr-note-restricted");
@@ -54976,10 +54980,12 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     noteKnowledge.hidden = avoiding || syntax;
     const hint = document.getElementById("gr-avoid-hint");
     hint.hidden = !avoiding && !syntax;
-    const edit = _ephonePlotNoteSession?.edit;
-    hint.textContent = syntax ? "本书续写和重写时会少用这些句式。删除记录即可取消划线。" : edit?.kind === "avoid"
-      ? "修改内容会保留原来的三章范围。"
-      : "可用原文，也可概括成一句话。保存后对接下来三章生效。";
+    hint.textContent = (syntax
+      ? "所有作品长期少用同类句式。划线里有具体动作或互动时，也会避开相同的剧情套路。"
+      : "所有作品长期避开这类情节。换人物、场景、措辞仍算重复。") +
+      "下方内容会随各书的写作请求发送，可以保留原文，也可以改成一句概括。";
+    _ephonePlotNoteText.placeholder = avoiding ? "例如，每次要坦白时都被意外打断" :
+      syntax ? "填入希望少用的表达" : "写下一件事，或留一条以后想看的线索";
     if (avoiding || syntax) _ephonePlotNoteText.removeAttribute("maxlength");
     else _ephonePlotNoteText.maxLength = 180;
   }
@@ -54988,6 +54994,8 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     _ephonePlotNoteSession.edit = note;
     _ephonePlotNoteSession.source = note?.source || null;
     _ephonePlotNoteText.value = note?.text || "";
+    for (const option of _ephonePlotNoteKind.options)
+      option.disabled = novelPreferences.shared(note?.kind) && !novelPreferences.shared(option.value);
     _ephonePlotNoteKind.value = note?.kind || "open";
     syncPlotNoteKind();
     renderNotePeople(note?.knownBy);
@@ -54995,13 +55003,14 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     _ephonePlotNoteCancel.hidden = !note;
     _ephonePlotNoteStatus.textContent = "";
   }
-  function _ephoneRenderPlotNotes(story) {
+  function _ephoneRenderPlotNotes(story, preferences) {
     const host = document.getElementById("gr-notebook-notes");
     const notes = Array.isArray(story.plotNotebook) ? story.plotNotebook : [];
-    const { included } = window.EPhoneNovelContext.notebookContext(notes, [], story.chapters?.length || 0);
+    const { included } = window.EPhoneNovelContext.notebookContext(notes);
     host.replaceChildren();
     for (const [kind, label] of Object.entries(_ephonePlotNoteKinds)) {
-      const group = notes.filter(note => note?.kind === kind && typeof note.id === "string");
+      const shared = novelPreferences.shared(kind);
+      const group = (shared ? preferences : notes).filter(note => note?.kind === kind && typeof note.id === "string");
       if (!group.length) continue;
       const section = document.createElement("section"), heading = document.createElement("h3");
       heading.textContent = label;
@@ -55014,11 +55023,15 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
         actions.className = "gr-notebook-actions";
         for (const [label, action] of [
           ["编辑", () => { _ephoneEditPlotNote(note); _ephonePlotNoteText.focus(); }],
-          ["删除", () => _ephoneSavePlotNote(note, null)]
+          [shared ? "全局删除" : "删除", () => {
+            if (!shared || confirm("删除这条通用偏好？所有作品都会取消这条要求，已有正文会保留。"))
+              return _ephoneSavePlotNote(note, null);
+          }]
         ]) {
           const button = document.createElement("button");
           button.type = "button";
           button.className = "gr-text-btn";
+          if (label === "全局删除") button.classList.add("gr-remove-shared");
           button.textContent = label;
           button.addEventListener("click", () => { if (!_ephonePlotNoteSession?.busy) action(); });
           actions.append(button);
@@ -55029,19 +55042,21 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
           access.textContent = "知情 · " + (note.knownBy.map(person => roster.get(person.key) || person.name).join("、") || "目前无人知情");
           row.append(access);
         }
-        if (note.source) {
-          const index = story.chapters.findIndex(chapter => chapterKey(chapter) === note.source.key);
+        const sources = shared ? novelPreferences.sources(note, story.id) : note.source ? [note.source] : [];
+        for (const source of sources) {
+          const index = story.chapters.findIndex(chapter => chapterKey(chapter) === source.key);
           const link = readerButton(index < 0 ? "原章节已删除" : "出处 · 第 " + (index + 1) + " 章", () => {
             _ephonePlotNotebook.close();
-            return jumpToExcerpt(story.id, index, note.source);
+            return jumpToExcerpt(story.id, index, source);
           });
           link.disabled = index < 0;
           actions.prepend(link);
         }
-        if (note.kind === "avoid" && Number.isInteger(note.startIndex)) {
+        if (shared) {
           const hint = document.createElement("small");
-          const range = "适用第 " + (note.startIndex + 1) + "–" + (note.startIndex + 3) + " 章";
-          hint.textContent = range + (included.has(note.id) ? "" : " · 已结束");
+          const pattern = window.EPhoneNovelContext.plotPattern(note.sample || note.text);
+          hint.className = "gr-shared-cue";
+          hint.textContent = "所有作品 · 长期生效" + (pattern ? " · 避开" + pattern : "");
           row.append(hint);
         } else if (!included.has(note.id)) {
           const hint = document.createElement("span");
@@ -55065,31 +55080,14 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     session.busy = true;
     _ephonePlotNoteSave.disabled = true;
     try {
-      const table = _0x24f906.grStories;
-      const story = await table.db.transaction("rw", table, async () => {
-        const fresh = await table.get(session.storyId);
-        if (!fresh) throw new Error("作品已不存在。");
-        const notes = Array.isArray(fresh.plotNotebook) ? fresh.plotNotebook : [];
-        const current = expected && notes.find(note => note?.id === expected.id);
-        if (expected && JSON.stringify(current) !== JSON.stringify(expected))
-          throw new Error("这条记录已在别处修改，请重新打开手账。");
-        fresh.plotNotebook = expected ? notes.filter(note => note?.id !== expected.id) : notes.slice();
-        if (changes) {
-          const chapterKey = expected?.chapterKey ?? session.chapterKey;
-          const windowSettings = changes.kind === "avoid" ? {
-            startIndex: expected?.kind === "avoid" && Number.isInteger(expected.startIndex) ? expected.startIndex : fresh.chapters.length
-          } : {};
-          fresh.plotNotebook.push({ id: expected?.id || crypto.randomUUID(), ...windowSettings, ...(chapterKey ? { chapterKey } : {}),
-            ...(session.source ? { source: session.source } : {}), ...changes });
-        }
-        await table.update(session.storyId, { plotNotebook: fresh.plotNotebook });
-        return fresh;
-      });
+      const { story, entries } = await novelPreferences.save(_0x24f906.grStories, session, expected, changes);
       if (_ephonePlotNoteSession !== session) return;
       if (changes || session.edit?.id === expected?.id) _ephoneEditPlotNote();
-      _ephonePlotNoteStatus.textContent = changes ? "已保存" : "已删除";
-      _ephoneRenderPlotNotes(story);
-      if (_ephoneNovelReaderIsCurrent(story.id)) renderSyntaxLines(story);
+      _ephonePlotNoteStatus.textContent = novelPreferences.shared(changes?.kind || expected?.kind)
+        ? changes ? "已保存到所有作品" : "已从所有作品删除"
+        : changes ? "已保存" : "已删除";
+      _ephoneRenderPlotNotes(story, entries);
+      if (_ephoneNovelReaderIsCurrent(story.id)) renderSyntaxLines(story, entries);
     } catch (error) {
       if (_ephonePlotNoteSession === session) _ephonePlotNoteStatus.textContent = error.message;
     } finally {
@@ -55103,7 +55101,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     if (!story || !_ephoneNovelReaderIsCurrent(storyId) || _ephonePlotNotebook.open) return;
     const index = _0x5576d5.currentChapterIndex;
     const key = story.chapters[index] && chapterKey(story.chapters[index]);
-    const people = await _ephoneNovelCast(story, window.db.spaceProfiles.db, 0).then(context => context.people).catch(() => []);
+    const [people, preferences] = await Promise.all([preferenceCast(story), readNovelPreferences()]);
     if (!_ephoneNovelReaderIsCurrent(storyId) || _0x5576d5.currentChapterIndex !== index || _ephonePlotNotebook.open) return;
     _ephonePlotNoteSession = { storyId, chapterKey: key, people, edit: null, busy: false };
     _ephonePlotNoteSave.disabled = false;
@@ -55116,7 +55114,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       _ephonePlotNoteSession.source = source;
       _ephonePlotNoteText.value = kind === "avoid" ? source.quote : source.quote.slice(0, _ephonePlotNoteText.maxLength);
     }
-    _ephoneRenderPlotNotes(story);
+    _ephoneRenderPlotNotes(story, preferences);
     const summaries = document.getElementById("gr-notebook-summary-list");
     summaries.replaceChildren();
     (story.chapters || []).slice().reverse().forEach((chapter, i, chapters) => {
@@ -55455,6 +55453,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
           _0x2ca511(0x1916)
         ]((_0x21c89a) => _0x21c89a),
       );
+    await novelPreferences.migrate(_0x24f906.grStories, _0x333063, preferenceCast);
     if (_0x333063[_0x2ca511(0xa5d)] === 0x0) {
       _0x4c579b[_0x2ca511(0x1bf6)] = _0x2ca511(0xa1f);
       return;
@@ -55904,8 +55903,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     _ephoneNovelReading.unmount();
     const _0x46aac4 = _0x3ce505;
     _0x5576d5[_0x46aac4(0xf42)] = _0x154236;
-    const _0x32ce26 =
-      await _0x24f906[_0x46aac4(0xdca)][_0x46aac4(0x7eb)](_0x154236);
+    const [_0x32ce26, preferences] = await Promise.all([_0x24f906.grStories.get(_0x154236), readNovelPreferences()]);
     if (!_0x32ce26 || request !== _ephoneNovelReaderRequest) return;
     _ephoneNovelReaderRendered = request;
     const directionInput = document.getElementById("gr-direction-input");
@@ -56047,7 +56045,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       ));
     (_0x2ba2d0(),
       window.EPhoneNovelPresentation.render(_0x3a1dd1.querySelector(".gr-chapter-text"), _0x1a9795.content || ""),
-      renderSyntaxLines(_0x32ce26),
+      renderSyntaxLines(_0x32ce26, preferences),
       _0x275208("gr-reader-screen"),
       _ephoneNovelReading.mount(_0x32ce26, _0x29d7a8, { ...options, preview }));
   }
@@ -56304,11 +56302,12 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     return context;
   }
   async function _ephoneNovelMaterial(story, personaDb) {
-    const [author, context] = await Promise.all([_0x24f906.grAuthors.get(story.authorId), _ephoneNovelSources(story, personaDb)]);
+    const [author, context, preferences] = await Promise.all([_0x24f906.grAuthors.get(story.authorId),
+      _ephoneNovelSources(story, personaDb), readNovelPreferences()]);
     if (!author) throw new Error("所选作者已不存在，请在作品设定重新选择文风。");
-    return { author, context };
+    return { author, context, writingPreferences: window.EPhoneNovelContext.preferenceContext(preferences) };
   }
-  function _ephoneComposeNovelPrompt(story, chapters, direction, continuation, { author, context }, modes) {
+  function _ephoneComposeNovelPrompt(story, chapters, direction, continuation, { author, context, writingPreferences }, modes) {
     chapters = chapters.map(chapter => ({ ...chapter, content: window.EPhoneNovelCards.plain(chapter.content, true) }));
     const previous = chapters.at(-1), target = Math.max(1, Number(story.settings?.outputLength) || 500);
     const chapterRows = window.EPhoneNovelContext.chapterInputs(chapters, modes);
@@ -56319,7 +56318,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     const scene = hasContinuationText ? window.EPhoneNovelCards.plain(continuation.chapter.content, true) : lastRow?.previousText || lastRow?.recapText;
     const threads = window.EPhoneNovelContext.characterThreads(chapters, context.people, direction, scene);
     const progression = window.EPhoneNovelContext.progression({ hasPrevious: Boolean(previous), completing: hasContinuationText });
-    const notebook = window.EPhoneNovelContext.notebookContext(story.plotNotebook, context.people, chapters.length).text;
+    const notebook = window.EPhoneNovelContext.notebookContext(story.plotNotebook, context.people).text;
     let prompt = "# 写作任务\n你是小说创作者，使用所选作者「" + author.name + "」的文风：\n" + (author.style || "自然流畅，人物鲜明") +
       "\n本作品《" + story.title + "》的第" + (chapters.length + 1) + "章，正文目标约" + target + "字。以完整场景、自然对话、人物行动和合理节奏组织内容，不为凑字数重复，也不要只写摘要或开头。\n" +
       "# 使用资料的约束\n先完整核对人物档案、关系双方的身份/年龄/辈分、说话习惯和已发生事实，再写正文。不把群聊当作一个人物，不互换档案里的‘我’，不凭同群就编造亲属/师徒/恋爱关系。称呼和行为必须与明确关系一致。\n" +
@@ -56338,8 +56337,10 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     prompt += "\n" + window.EPhoneNovelContext.checkpointGuidance;
     prompt += "\n" + window.EPhoneNovelCards.guidance(story.settings?.storyCards !== false);
     if (hasContinuationText) prompt += window.EPhoneNovelResponse.continuationPrompt(scene, target, continuation.chapter.sceneInterruptionPending);
+    if (writingPreferences) prompt += "\n\n" + writingPreferences;
     const writingInstruction = hasContinuationText ? "只接写本章已保存正文之后的剩余部分，先接完末尾断句，不重复前文。" : "请写出这一章完整正文。";
     const sourceChars = { ...context.sourceChars, "前文章节": progress.length + (lastRow?.previousText.length || 0), "人物近况与相处线索": threads.length, "剧情手账": notebook.length, "作品世界观": (story.settings?.macroWorldView || "").length };
+    if (writingPreferences) sourceChars["所有作品通用偏好"] = writingPreferences.length;
     const totalChars = prompt.length + writingInstruction.length;
     sourceChars["写作要求与剧情方向"] = totalChars - Object.values(sourceChars).reduce((a, b) => a + b, 0);
     return { prompt, writingInstruction, target, chapterRows, sourceChars, totalChars };
@@ -56520,6 +56521,8 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
             const old = previewChoice.story.chapters[index];
             return chapter.readingId !== old.readingId || chapter.title !== old.title || chapter.content !== old.content || chapter.summary !== old.summary || chapter.summaryStale !== old.summaryStale;
           }))) throw new Error("前文章节已变化，请重新预览本次输入。");
+      if (previewChoice && previewChoice.material.writingPreferences !== window.EPhoneNovelContext.preferenceContext(await readNovelPreferences()))
+        throw new Error("通用写作偏好已变化，请重新预览本次输入。未发起 API 请求。");
       const chapters = rewrite || continuation ? originalChapters.slice(0, -1) : originalChapters;
       const direction = rewrite ? (rewriteDirection ?? story.chapters?.at(-1)?.generationDirection ?? "") : previewChoice?.direction ?? (inputDirection || continuation?.chapter.generationDirection || "");
       api = story.settings?.generationApi === "secondary" ? "secondary" : "primary";
@@ -56811,7 +56814,7 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     story.chapterVersions = { ...story.chapterVersions, [key]: [...list, snapshot] };
   }
   async function createNovelBranch(table, storyId, index, expected, title, scene) {
-    return table.db.transaction("rw", table, async () => {
+    return table.db.transaction("rw", table, table.db.globalSettings, async () => {
       const fresh = await table.get(storyId);
       if (!fresh || JSON.stringify(fresh.chapters[index]) !== JSON.stringify(expected))
         throw new Error("分支起点已变化，请重新选择。");
@@ -56821,12 +56824,14 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       });
       const keys = new Set(chapters.map(chapterKey));
       if (scene) chapters.push(scene);
-      const plotNotebook = (fresh.plotNotebook || []).filter(note => keys.has(note?.source?.key ?? note?.chapterKey))
-        .map(note => note.kind === "avoid" && note.startIndex > chapters.length ? { ...note, startIndex: chapters.length } : note);
+      const plotNotebook = (fresh.plotNotebook || []).filter(note => !novelPreferences.shared(note?.kind) &&
+        keys.has(note?.source?.key ?? note?.chapterKey));
       const chapterVersions = Object.fromEntries(Object.entries(fresh.chapterVersions || {}).filter(([key]) => keys.has(key)));
-      return table.add({ title, authorId: fresh.authorId, settings: fresh.settings, chapters, plotNotebook, chapterVersions,
+      const id = await table.add({ title, authorId: fresh.authorId, settings: fresh.settings, chapters, plotNotebook, chapterVersions,
         branchOrigin: { id: storyId, title: fresh.title, chapter: index + 1,
           ...(scene ? { scene: true, chapterKey: chapterKey(expected) } : {}) }, lastUpdated: Date.now() });
+      await novelPreferences.linkBranch(table.db.globalSettings, storyId, { id, title }, keys);
+      return id;
     });
   }
   async function openNovelBranch(storyId, index, expected) {
@@ -57014,30 +57019,25 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
     const body = readerHost.querySelector(".gr-chapter-text");
     if (!state || !body?.contains(range.commonAncestorContainer)) return;
     const table = _0x24f906.grStories;
-    const story = await table.db.transaction("rw", table, async () => {
-      const book = await table.get(state.storyId);
-      if (JSON.stringify(book?.chapters[state.index]) !== state.chapter) throw new Error("章节内容已更新，请重新选文。");
-      const notes = book.plotNotebook || [];
-      const exists = notes.some(n => n.kind === "syntax" && n.source?.key === source.key &&
-        n.source.offset === source.offset && n.source.quote === source.quote);
-      if (!exists) {
-        book.plotNotebook = [...notes, { id: crypto.randomUUID(), kind: "syntax", text: source.quote, source }];
-        await table.update(book.id, { plotNotebook: book.plotNotebook });
-      }
-      return book;
-    });
+    const book = await table.get(state.storyId);
+    if (!book) throw new Error("作品已不存在。");
+    const people = await preferenceCast(book);
+    const { story, entries } = await novelPreferences.save(table, { ...state, people, source },
+      null, { kind: "syntax", text: source.quote });
     if (_ephoneNovelReaderChapter !== state || !_ephoneNovelReaderIsCurrent(state.storyId)) return;
     window.getSelection()?.removeAllRanges();
-    renderSyntaxLines(story);
+    renderSyntaxLines(story, entries);
     selectedExcerpt = null;
     syncReadingActions(story.id);
   }
-  function renderSyntaxLines(story) {
+  function renderSyntaxLines(story, preferences) {
     const body = readerHost.querySelector(".gr-chapter-text");
     if (!body || !_ephoneNovelReaderChapter) return;
     for (const line of body.querySelectorAll("u.gr-syntax-underline")) line.replaceWith(...line.childNodes);
     const key = chapterKey(story.chapters[_ephoneNovelReaderChapter.index]);
-    const notes = (story.plotNotebook || []).filter(note => note.kind === "syntax" && note.source?.key === key);
+    const notes = preferences.filter(note => note.kind === "syntax")
+      .flatMap(note => novelPreferences.sources(note, story.id))
+      .filter(source => source.key === key).map(source => ({ source }));
     if (window.CSS?.highlights && window.Highlight) {
       const ranges = notes.map(({ source }) => excerptRange(body, source.quote, source.offset)).filter(Boolean);
       CSS.highlights.set("gr-syntax-lines", new Highlight(...ranges));

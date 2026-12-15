@@ -166,12 +166,39 @@ assert.match(notebookOutput.text, /下次想看：林澈向邻居归还旧书/);
 assert.ok(notebookOutput.included.size < notebook.length && notebookOutput.included.has("h") && notebookOutput.included.has("n"));
 assert.equal(JSON.stringify(notebook), originalNotes);
 const avoidNote = { id: "avoid-one", kind: "avoid", text: "每次都以家庭聚餐和解", startIndex: 6 };
-for (const target of [5, 6, 7, 8, 9, 7]) {
-  const result = core.notebookContext([...notebook, avoidNote], [], target);
-  const applies = target >= 6 && target < 9;
-  assert.equal(result.text.includes(avoidNote.text), applies);
-  assert.equal(result.included.has(avoidNote.id), applies);
+const syntaxNote = { id: "syntax-one", kind: "syntax", text: "他的第一反应是" };
+for (const target of [0, 5, 6, 7, 8, 9, 999]) {
+  const result = core.notebookContext([avoidNote, syntaxNote, ...notebook], [], target);
+  for (const note of [avoidNote, syntaxNote]) {
+    assert.ok(result.text.includes(note.text));
+    assert.ok(result.included.has(note.id));
+  }
 }
+for (const [original, variant] of [
+  ["她正要说出真相，电话响了。", "他准备坦白，忽然有人敲门。"],
+  ["两人吵架了，他下厨做了面。", "每次冷战都靠聚餐和好。"],
+  ["他们争执不下，她突然晕倒。", "闹矛盾时总有人生病。"],
+  ["道歉就送礼。", "又惹恼了她，只好发红包。"]
+]) {
+  assert.ok(core.plotPattern(original));
+  assert.equal(core.plotPattern(original), core.plotPattern(variant));
+}
+assert.equal(core.plotPattern("她正要去买菜，电话响了。"), "");
+assert.equal(core.plotPattern("有人敲门，他准备坦白。"), "");
+assert.equal(core.preferenceContext([{ kind: "open", text: "本书的秘密" }]), "");
+const prefs = require("./novel-preferences.js");
+const sample = prefs.neutralize("阿宁问陈安，安安回头望向阿宁(小)。", [
+  { name: "阿宁", aliases: ["阿宁(小)"] }, { name: "陈安", aliases: ["安安"] }
+]);
+assert.equal(sample, "人物甲问人物乙，人物乙回头望向人物甲。");
+const general = core.preferenceContext([
+  { kind: "avoid", text: "原书带姓名的选文", sample, origins: [{ source: { quote: "原始出处" } }] },
+  { kind: "syntax", text: "一紧张就开始数窗户。" }, { kind: "syntax", text: "一紧张就开始数窗户｡" }
+]);
+assert.ok(general.includes(sample));
+assert.doesNotMatch(general, /原书|原始出处/);
+assert.equal(general.split("一紧张就开始数窗户").length, 2);
+assert.match(general, /关键行为与因果作用相同/);
 console.log("PASS: canonical personas, relations, selected full memory/history, immutable archives, shared-persona deduplication and chapter/alias continuity lookup with deletion and rewrite boundaries");
 
 const life = [

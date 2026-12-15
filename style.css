@@ -14859,7 +14859,7 @@ details.grc-entry[open] > summary::after { transform: rotate(135deg); }
     border-radius: 50%; font: 700 1.42em/1 KaiTi,serif;
     color: #bc2017; opacity: .5; mix-blend-mode: multiply;
 }
-.grc-campus { margin: 8px -7% 6px; aspect-ratio: 640/146; background: url("./novel-campus.svg?v=1.7.177") center bottom / contain no-repeat; opacity: .77; }
+.grc-campus { margin: 8px -7% 6px; aspect-ratio: 640/146; background: url("./novel-campus.svg?v=1.7.178") center bottom / contain no-repeat; opacity: .77; }
 #phone-screen.dark-mode .gr-card-letter { filter: brightness(.88); }
 .gr-story-card .grc-story-paragraph { margin: .55em 0; }
 .gr-story-card .grc-story-meta { color: var(--sub); font-size: .86em; font-weight: 400; }
@@ -19055,6 +19055,10 @@ body.frame-mode-active .cphone-dock-container {
 #gr-notebook .gr-text-btn { color: #245344; padding: 6px 8px; }
 #gr-notebook-save { background: #1b4f3e; color: #fff; }
 #gr-notebook-status:empty { display: none; }
+#gr-avoid-hint { margin: 0 0 12px; padding: 9px 12px; background: #568c7717; line-height: 1.55; border-radius: 8px; }
+#gr-notebook .gr-notebook-entry .gr-remove-shared { color: #b24539; }
+body:has(#phone-screen.dark-mode) #gr-notebook .gr-notebook-entry .gr-remove-shared { color: #ffab9e; }
+#gr-notebook .gr-shared-cue { opacity: .85; line-height: 1.5; overflow-wrap: anywhere; }
 #gr-notebook-notes > section, #gr-notebook-summaries { margin-top: 14px; padding-top: 10px; border-top: 1px solid #d5e3dc; }
 #gr-notebook-notes h3 { margin: 0 0 5px; font-size: 14px; }
 .gr-notebook-entry { padding: 5px 0; }
@@ -19104,6 +19108,7 @@ body:has(#phone-screen.dark-mode) #gr-notebook .gr-text-btn { color: #afd4c1; }
 #gr-local-body textarea { min-height:8rem; user-select:text; }
 #gr-local-body div > button { display:block; white-space:pre-wrap; text-align:left; width:100%; border-bottom:1px solid var(--gr-border); }
 #gr-reading-actions { text-align:center; flex:none; }
+#gr-reading-actions .gr-text-btn { font-size: 13px; padding: 8px; }
 #gr-reading-actions [hidden], #gr-versions[hidden], #gr-scene-original[hidden] { display:none; }
 #gr-reader-content .gr-chapter-text { user-select:text; -webkit-user-select:text; }
 /* Green River reading tools. Leave the writer, draft and live stop control mounted. */

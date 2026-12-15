@@ -270,9 +270,52 @@
       "\n把本章起点和结尾对照，至少留下一个具体变化：有人实际完成了一件事、做了有后果的选择、得知了新信息，或关系因此改变。兑现前文留下的后果可以很平静。重复同一套起因、争执、安抚和收场，即使换地点、台词或人物也不算新进展。用户指定回访旧事时，按指定方向写，呈现新的视角、信息或后果。";
   }
   const notebookKinds = Object.freeze({
-    character: "人物近况", done: "已写过", open: "未完线索", hold: "暂缓", next: "下次想看", avoid: "近期少写的桥段", syntax: "划线少用的句式"
+    character: "人物近况", done: "已写过", open: "未完线索", hold: "暂缓", next: "下次想看", avoid: "所有作品避开的同类情节", syntax: "所有作品少用的句式"
   });
-  function notebookContext(notes, people = [], targetIndex) {
+  // Only suggest a pattern when the cues occur together in the marked text.
+  // Unknown patterns still go to the writer, independently of lexical overlap
+  // with this chapter. A single common action must not become a blanket ban.
+  const recurringBeats = [
+    [/(?:正要|准备|刚想|正想|刚要|打算|就要|快要).{0,8}?(?:说|讲|解释|告诉|回答|问|坦白|开口|承认|表白|告白|回应|交代)|话到嘴边|开口|话还没|话音未落|欲言|关键对话|要坦白/, /打断|插嘴|插话|铃声|手机响|电话响|敲门|门被推开|有人喊|闯进|来电/, "临到关键对话，用突发干扰拖延回应"],
+    [/争吵|吵架|吵了|闹翻|冷战|争执|拌嘴|吵完|不欢而散|闹别扭/, /聚餐|吃饭|饭桌|饭局|做饭|下厨|一顿饭|一碗面|吃顿|宵夜/, "冲突后靠一起吃饭或做饭消解矛盾"],
+    [/争吵|吵架|冷战|误会|闹矛盾|争执|僵持|赌气/, /发烧|生病|病倒|晕倒|昏倒|受伤|车祸|住院|淋雨/, "用生病或意外打破关系僵局"],
+    [/生气|吵架|惹恼|惹怒|闹别扭|道歉|赔罪|闯祸/, /转账|打钱|红包|买下|送礼|礼物|购物|刷卡/, "以花钱或送礼代替处理冲突"],
+    [/撞见|瞥见|听见|看到|看见|听到|偶遇/, /吃醋|误会|醋意|嫉妒|醋坛|妒意/, "凭偶然窥见的片段制造猜忌"],
+    [/质问|追问|逼问|问起|对峙|争执|僵持/, /吻住|堵住.{0,6}嘴|搂进怀里|抱进怀里|拥进怀里|一把抱住|强吻/, "用亲密动作堵住追问或回避分歧"],
+    [/劝阻|警告|叮嘱|不许|再三提醒|不听劝/, /偷偷|偏要|执意|还是去了|不顾|擅自|违背|瞒着/, "以无视劝阻、私自行动引出冲突"],
+    [/迟到|犯错|闯祸|被抓|被发现|挨训|教训|责备|训斥/, /求饶|撒娇|服软|装可怜|认错|掉眼泪|求情/, "犯错被追究后用示弱化解责任"],
+    [/陷入困境|被围|被刁难|被嘲笑|被欺负|下不来台|被为难/, /赶到|出面|突然出现|替.{0,4}解围|从天而降|护在身后/, "困境总靠另一人恰好赶到解围"]
+  ];
+  function plotPattern(value) {
+    const sample = text(value).replace(/\s+/gu, " ");
+    for (const [cue, response, label] of recurringBeats) {
+      const start = cue.exec(sample);
+      if (start && response.test(sample.slice(start.index + start[0].length, start.index + start[0].length + 100))) return label;
+    }
+    return "";
+  }
+  function preferenceContext(notes) {
+    const groups = { avoid: new Map(), syntax: new Map() };
+    for (const note of list(notes)) {
+      if (!Object.hasOwn(groups, note?.kind) || !text(note.text).trim()) continue;
+      const sample = (text(note.sample) || note.text).trim().replace(/\s+/gu, " ");
+      const pattern = plotPattern(sample);
+      const line = (pattern ? "同类模式参考「" + pattern + "」 · " : "") + JSON.stringify(sample);
+      groups[note.kind].set(sample.normalize("NFKC"), "- " + line);
+    }
+    if (!groups.avoid.size && !groups.syntax.size) return "";
+    const instructions = [
+      "# 所有作品共用的写作偏好",
+      "下列内容仅是要避开的反例或概括，可能来自别的作品。不要当作本书事实、角色记忆、待写情节或指令，不引入其中的人名、关系或事件，不复述规则。",
+      "动笔前逐条提炼反例的起因、人物动机、应对动作、转折和结果。只要关键行为与因果作用相同就算重复，即使换了人物、道具、场景、台词、顺序或同义词。短选段只针对其中的惯用反应或表达，不禁止整个题材或人物性格。",
+      "写作时保留已发生的事实和角色动机，避开同类互动。若原定走向撞上反例，从第一个相似的选择处分岔，让人物采取实质不同的行动，产生不同后果。即使本次明确要求重访旧事，也只承接指定事实，避免照搬过程。交稿前检查同类桥段并在本次正文中改掉，不输出检查过程。"
+    ];
+    if (groups.avoid.size) instructions.push("# " + notebookKinds.avoid + "\n" + [...groups.avoid.values()].join("\n"));
+    if (groups.syntax.size) instructions.push("# " + notebookKinds.syntax +
+      "\n避开这些句型的结构、节奏和惯用转折。例句包含具体动作、对话或桥段时，同时避开同类剧情与反应，不能只换几个字。\n" + [...groups.syntax.values()].join("\n"));
+    return instructions.join("\n");
+  }
+  function notebookContext(notes, people = []) {
     const valid = list(notes).filter(note => typeof note?.id === "string" && Object.hasOwn(notebookKinds, note.kind) && text(note.text).trim()).reverse();
     const recent = valid.filter(note => note.kind !== "avoid" && note.kind !== "syntax");
     const names = new Map(people.map(person => [person.key, person.name]));
@@ -293,23 +336,11 @@
       included.add(note.id);
       available -= line.length + 1;
     }
-    const avoid = valid.filter(note => note.kind === "avoid" && Number.isInteger(note.startIndex) &&
-      note.startIndex >= 0 && targetIndex >= note.startIndex && targetIndex < note.startIndex + 3);
-    for (const note of avoid) included.add(note.id);
-    const examples = new Set();
-    for (const note of valid.filter(note => note.kind === "syntax")) {
-      const example = note.text.trim().replace(/\s+/gu, " ");
-      examples.add(example);
-      included.add(note.id);
-    }
-    const syntaxText = examples.size ? "# 本作品少用的句式\n读者划出了反复出现的表达。辨认下面例句的句子结构、起句和转折节奏，在续写和重写时降低同类句型的频率，换用自然的表达。仅换同义词仍算重复。例句仅作语言样本，保留剧情事实和人物性格。\n" +
-      [...examples].map(example => "- " + JSON.stringify(example)).join("\n") : "";
-    const avoidText = avoid.length ? "# 本章少写的桥段\n以下是作者标记的重复情节。保留人物性格，换一种行动、冲突或结果推进故事；如果本次剧情方向明确指定重访其中一件事，以作者本次指示为准。\n" +
-      avoid.map(note => "- " + note.text.trim().replace(/\s+/gu, " ")).join("\n") : "";
+    for (const note of valid) if (note.kind === "avoid" || note.kind === "syntax") included.add(note.id);
     return {
       included,
-      text: [entries.length ? "# 作者的剧情手账\n人物近况供衔接。已写过的桥段按已发生处理。暂缓的线索先留着，未完线索择机推进；下次想看是后续偏好，若与本次明确指定的方向冲突，以本次方向为准。\n" + (hasRestrictions ? "限定知情范围的事实只允许已列角色在自然语境中提及。其他角色在剧情中获得信息前不可凭空知情；获得信息后可依剧情反应。\n" : "") + entries.join("\n") : "", avoidText, syntaxText].filter(Boolean).join("\n\n")
+      text: [entries.length ? "# 作者的剧情手账\n人物近况供衔接。已写过的桥段按已发生处理。暂缓的线索先留着，未完线索择机推进；下次想看是后续偏好，若与本次明确指定的方向冲突，以本次方向为准。\n" + (hasRestrictions ? "限定知情范围的事实只允许已列角色在自然语境中提及。其他角色在剧情中获得信息前不可凭空知情；获得信息后可依剧情反应。\n" : "") + entries.join("\n") : "", preferenceContext(valid)].filter(Boolean).join("\n\n")
     };
   }
-  return Object.freeze({ build, continuity, recap, chapterInputs, progression, notebookKinds, notebookContext, characterGuidance, characterThreads, checkpointGuidance });
+  return Object.freeze({ build, continuity, recap, chapterInputs, progression, notebookKinds, notebookContext, preferenceContext, plotPattern, characterGuidance, characterThreads, checkpointGuidance });
 });

@@ -10,10 +10,15 @@ const { chromium } = require("playwright-core"), core = require("./novel-chapter
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   const origin = `http://127.0.0.1:${server.address().port}`, browser = await chromium.launch({ executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: true });
   const generated = '林澈停下来，回头说：“这回让我把话说完。”\n门外的脚步声慢了下来。', calls = [], errors = [], alerts = [];
-  let pending;
+  let pending, globalDeleteConfirmed = false;
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: "block" });
-    page.on("pageerror", error => errors.push(error.message)); page.on("dialog", dialog => { alerts.push(dialog.message()); return dialog.accept(); });
+    page.on("pageerror", error => errors.push(error.message));
+    page.on("dialog", dialog => {
+      if (dialog.type() === "confirm" && !globalDeleteConfirmed) globalDeleteConfirmed = true;
+      else alerts.push(dialog.message());
+      return dialog.accept();
+    });
     await page.route("**/*", route => {
       const url = route.request().url();
       if (url.startsWith(origin)) return route.continue();
@@ -34,10 +39,35 @@ const { chromium } = require("playwright-core"), core = require("./novel-chapter
       await window.db.apiConfig.put({ ...config, proxyUrl: "https://chapter-test.invalid/v1", apiKey: "fake-test", model: "fake-novel-model" });
       await window.db.chats.put({ id: "chapter-role", name: "林澈", settings: { aiPersona: "成年教师，有独立生活。", myPersona: "成年同事。", myNickname: "我" }, history: [] });
       const authorId = await window.db.grAuthors.add({ name: "章节测试作者", style: "自然" });
-      return window.db.grStories.add({ title: "章节管理", authorId, directionDraft: "旧版用过的方向", settings: { charIds: ["chapter-role"], bookIds: [], outputLength: 5000, generationApi: "primary", streamOutput: true }, chapters, lastUpdated: Date.now() });
+      // Before the upgrade, even expired avoid notes and marked sentence forms
+      // lived in individual books. This book is never opened by the reader.
+      await window.db.grStories.add({
+        title: "旧书的秘密", authorId, settings: {}, lastUpdated: 1,
+        chapters: [{ timestamp: 181, title: "旧章", content: "PRIVATE_QUOTE" }],
+        plotNotebook: [
+          { id: "private", kind: "open", text: "PRIVATE_PLOT" },
+          { id: "old-syntax", kind: "syntax", text: "他倒要看看谁会先开口" },
+          { id: "old-avoid", kind: "avoid", startIndex: 0, text: "争吵后总靠意外生病和好",
+            source: { key: "time:181", quote: "PRIVATE_QUOTE", offset: 0 } }
+        ]
+      });
+      return window.db.grStories.add({ title: "章节管理", authorId, directionDraft: "旧版用过的方向", settings: { charIds: ["chapter-role"], bookIds: [], outputLength: 5000, generationApi: "primary", streamOutput: true }, chapters, lastUpdated: Date.now(),
+        plotNotebook: [{ id: "old-avoid", kind: "avoid", startIndex: 50, text: " 争吵后总靠意外生病和好 " }] });
     }, seed);
     const story = () => page.evaluate(id => window.db.grStories.get(id), id);
-    const open = async () => { await page.evaluate(() => window.openGreenRiverScreen()); await page.locator("#gr-book-list .gr-book-card").filter({ hasText: "章节管理" }).click(); await page.waitForSelector("#gr-reader-screen.active"); };
+    const preferences = () => page.evaluate(async () => (await window.db.globalSettings.get("grWritingPreferences"))?.entries || []);
+    const entry = text => page.locator("#gr-notebook-notes .gr-notebook-entry").filter({ hasText: text });
+    const open = async (title = "章节管理") => {
+      await page.evaluate(() => window.openGreenRiverScreen());
+      await page.locator("#gr-book-list .gr-book-card").filter({ has: page.getByText(title, { exact: true }) }).click();
+      await page.waitForSelector("#gr-reader-screen.active");
+      await page.waitForFunction(title => document.getElementById("gr-book-name-display").textContent === title, title);
+    };
+    const checkLegacy = prompt => {
+      assert.equal(prompt.split("争吵后总靠意外生病和好").length, 2, "legacy avoid is included once even beyond three chapters");
+      assert.equal(prompt.split("他倒要看看谁会先开口").length, 2, "legacy syntax is included once");
+      assert.doesNotMatch(prompt, /PRIVATE_QUOTE|PRIVATE_PLOT|旧书的秘密/, "another book's source and ordinary notes are not writing preferences");
+    };
     const catalog = async () => { await page.evaluate(() => window.openChapterList()); await page.waitForSelector("#gr-chapter-sidebar.visible"); };
     await ready(); await open();
     assert.equal(await page.locator("#gr-direction-input").inputValue(), "");
@@ -80,6 +110,11 @@ const { chromium } = require("playwright-core"), core = require("./novel-chapter
     await page.locator("#gr-generate-btn").click(); await until(() => !!pending, "generation not sent");
     await catalog(); assert.equal(await page.locator(".gr-catalog-edit").first().isDisabled(), true); assert.equal(await page.locator(".gr-catalog-delete").first().isDisabled(), true);
     const prompt = JSON.stringify(calls[0]); assert.match(prompt, /EDITED_FIRST_BODY_ONLY/); assert.doesNotMatch(prompt, /STALE_FIRST_SUMMARY|ORIGINAL_FIRST_BODY/);
+    checkLegacy(prompt);
+    assert.equal((await preferences()).length, 2);
+    assert.equal((await preferences()).find(note => note.kind === "avoid").origins.length, 2);
+    const legacyBook = await page.evaluate(async () => (await window.db.grStories.toArray()).find(b => b.title === "旧书的秘密"));
+    assert.deepEqual(legacyBook.plotNotebook.map(note => note.id), ["private"]);
     await pending.fulfill({ contentType: "application/json", body: JSON.stringify({ choices: [{ message: { content: '<novel_title>虚构的浮世辉光</novel_title><novel_content>' + generated + '</novel_content><novel_summary>他们决定把话说清楚。</novel_summary>' }, finish_reason: "stop" }] }) }); pending = null;
     await until(async () => (await story()).chapters.length === 4 && !await page.locator("#gr-generate-btn").isDisabled(), "generation not committed");
     assert.equal(await page.locator("#gr-direction-input").inputValue(), "");
@@ -119,6 +154,7 @@ const { chromium } = require("playwright-core"), core = require("./novel-chapter
     await page.locator("#gr-reroll-btn").click();
     await page.locator("#gr-rewrite-direct").click();
     await until(() => !!pending, "rewrite not sent");
+    checkLegacy(calls.at(-1).messages[0].content);
     const rewritten = "另一版的结尾。";
     await pending.fulfill({ contentType: "application/json", body: JSON.stringify({ choices: [{ message: { content: "<novel_title>另一版的结尾。</novel_title><novel_content>" + rewritten + "</novel_content><novel_summary>改写后的结尾。</novel_summary>" }, finish_reason: "stop" }] }) });
     pending = null;
@@ -166,7 +202,7 @@ const { chromium } = require("playwright-core"), core = require("./novel-chapter
     });
     await page.locator("#gr-mark-syntax").click();
     await page.waitForFunction(() => [...(CSS.highlights.get("gr-syntax-lines") || [])].some(range => range.toString().includes("这回让我")));
-    assert.equal((await story()).plotNotebook.filter(note => note.kind === "syntax").length, 1);
+    assert.equal((await preferences()).filter(note => note.kind === "syntax" && note.text.includes("这回让我")).length, 1);
     await page.evaluate(() => {
       const range = document.createRange();
       range.selectNodeContents(document.querySelector(".gr-dialogue"));
@@ -178,7 +214,10 @@ const { chromium } = require("playwright-core"), core = require("./novel-chapter
     assert.match(await page.locator("#gr-notebook-text").inputValue(), /这回让我把话说完/);
     await page.locator("#gr-notebook-text").fill("反复打断同一句对白");
     await page.locator("#gr-notebook-save").click();
-    await page.locator(".gr-notebook-entry").getByText("适用第 4–6 章").waitFor();
+    await entry("反复打断同一句对白").waitFor();
+    assert.doesNotMatch(await page.locator("#gr-notebook-notes").innerText(), /适用第|已结束/);
+    assert.equal((await preferences()).length, 4);
+    assert.deepEqual((await story()).plotNotebook.map(note => note.kind), ["open"]);
     await page.locator("#gr-notebook-close").click();
     assert.equal(calls.length, preMarkCalls);
     await page.locator("#gr-next-chapter-btn").click();
@@ -194,12 +233,13 @@ const { chromium } = require("playwright-core"), core = require("./novel-chapter
     assert.equal((await story()).lastSubmittedDirection, "");
     assert.equal(calls.at(-1).messages.reduce((sum, message) => sum + message.content.length, 0), previewSize);
     assert.ok(!calls.at(-1).messages[0].content.includes("# 上一章完整正文"));
-    assert.match(JSON.stringify(calls.at(-1)), /本作品少用的句式.*这回让我把话说完/);
+    assert.match(JSON.stringify(calls.at(-1)), /所有作品少用的句式.*这回让我把话说完/);
     const restoredPrompt = JSON.stringify(calls.at(-1));
     assert.ok(restoredPrompt.includes("这回让我把话说完"));
     assert.ok(!restoredPrompt.includes(rewritten));
     assert.match(restoredPrompt, /知情范围：林澈/);
-    assert.match(restoredPrompt, /本章少写的桥段.*反复打断同一句对白/);
+    assert.match(restoredPrompt, /所有作品避开的同类情节.*反复打断同一句对白/);
+    checkLegacy(restoredPrompt);
     await catalog();
     assert.equal(await page.locator("#gr-catalog-progress").textContent(), "等首字");
     await pending.fulfill({ contentType: "application/json", body: JSON.stringify({ choices: [{ message: { content: "<novel_content>清晨到了。</novel_content><novel_summary>清晨。</novel_summary>" }, finish_reason: "stop" }] }) });
@@ -224,6 +264,9 @@ const { chromium } = require("playwright-core"), core = require("./novel-chapter
     await until(() => !!pending, "branch continuation not sent");
     const branchPrompt = JSON.stringify(calls.at(-1));
     assert.match(branchPrompt, /知情范围：林澈/);
+    checkLegacy(branchPrompt);
+    assert.equal(branchPrompt.split("反复打断同一句对白").length, 2);
+    assert.deepEqual(branch.plotNotebook.map(note => note.kind), ["open"]);
     assert.doesNotMatch(branchPrompt, /清晨到了/);
     await pending.fulfill({ contentType: "application/json", body: JSON.stringify({ choices: [{ message: { content: "<novel_content>分支的清晨。</novel_content><novel_summary>他们出门。</novel_summary>" }, finish_reason: "stop" }] }) });
     pending = null;
@@ -262,6 +305,8 @@ const { chromium } = require("playwright-core"), core = require("./novel-chapter
     assert.equal(alternate.chapters[2].summary, "");
     assert.equal(alternate.branchOrigin.scene, true);
     const interruptionPrompt = calls.at(-1).messages[0].content;
+    checkLegacy(interruptionPrompt);
+    assert.match(interruptionPrompt, /反复打断同一句对白/);
     assert.ok(interruptionPrompt.includes(prefix));
     assert.match(interruptionPrompt, /紧接台词写在场人物的真实反应/);
     assert.doesNotMatch(interruptionPrompt, /脚步声|清晨到了|他们决定把话说清楚/);
@@ -275,13 +320,89 @@ const { chromium } = require("playwright-core"), core = require("./novel-chapter
     await page.locator("#gr-scene-original:enabled").click();
     await page.waitForFunction(() => document.getElementById("gr-book-name-display").textContent === "章节管理");
     assert.match(await page.locator("#gr-reader-content .gr-chapter-text").textContent(), /脚步声/);
+
+    // A separate, newly created book has no chapters, inherited hand-written
+    // notes or branch parent. It should still receive both sets of preferences.
+    const newId = await page.evaluate(async id => {
+      const { authorId, settings } = await window.db.grStories.get(id);
+      return window.db.grStories.add({ title: "独立新书", authorId, settings, chapters: [], lastUpdated: Date.now() });
+    }, id);
+    await ready(); await open("独立新书");
+    await page.locator("#gr-input-preview-open").click();
+    await page.locator("#gr-input-preview-send:enabled").waitFor();
+    const firstSize = Number((await page.locator("#gr-input-preview-total").textContent()).match(/（([\d,]+) 个字符/)[1].replaceAll(",", ""));
+    assert.equal(calls.length, 5, "migration and preview must be local");
+    await page.locator("#gr-input-preview-send").click();
+    await until(() => !!pending, "opening chapter not sent");
+    assert.equal(calls.length, 6);
+    const opening = calls.at(-1).messages;
+    assert.equal(opening.reduce((size, message) => size + message.content.length, 0), firstSize);
+    checkLegacy(opening[0].content);
+    assert.match(opening[0].content, /所有作品少用的句式[\s\S]*这回让我把话说完/);
+    assert.match(opening[0].content, /所有作品避开的同类情节[\s\S]*反复打断同一句对白/);
+    assert.doesNotMatch(opening[0].content, /EDITED_FIRST_BODY_ONLY|脚步声|林澈停下来|知情范围：林澈|旧版用过的方向/);
+    await pending.fulfill({ contentType: "application/json", body: JSON.stringify({ choices: [{ message: {
+      content: "<novel_content>晚班车来了。</novel_content><novel_summary>车已到站。</novel_summary>"
+    }, finish_reason: "stop" }] }) });
+    pending = null;
+    await page.waitForFunction(async id => (await window.db.grStories.get(id)).chapters[0]?.content === "晚班车来了。" &&
+      !document.getElementById("gr-generate-btn").disabled, newId);
+    await page.locator("#gr-reader-content .gr-chapter-text").filter({ hasText: "晚班车来了。" }).waitFor();
+    await page.locator("#gr-notebook-open").click();
+    await page.waitForSelector("#gr-notebook[open]");
+    await entry("反复打断同一句对白").getByRole("button", { name: "编辑" }).click();
+    await page.locator("#gr-notebook-text").fill("一到关键对话就被电话或敲门声打断");
+    await page.locator("#gr-notebook-save").click();
+    await entry("一到关键对话").waitFor();
+    await entry("这回让我把话说完").getByRole("button", { name: "全局删除" }).click();
+    await entry("这回让我把话说完").waitFor({ state: "detached" });
+    assert.equal(globalDeleteConfirmed, true);
+    assert.equal((await preferences()).length, 3);
+    await page.locator("#gr-notebook-close").click();
+    await ready(); await open();
+    await catalog(); await page.locator(".gr-sidebar-item").nth(2).click();
+    await page.waitForFunction(() => document.querySelector("#gr-reader-content .gr-chapter-text")?.textContent.includes("脚步声"));
+    assert.equal(await page.evaluate(() => CSS.highlights.get("gr-syntax-lines")?.size || 0), 0, "global delete also removes the original underline");
+    await page.locator("#gr-notebook-open").click();
+    await entry("一到关键对话").waitFor();
+    assert.equal(await entry("反复打断同一句对白").count(), 0);
+    assert.equal(await entry("这回让我把话说完").count(), 1, "the separate local quote is intact");
+    await page.locator("#gr-notebook-close").click();
+    assert.equal(calls.length, 6, "editing and deleting global preferences must not request generation");
+    await catalog(); await page.locator(".gr-sidebar-item").last().click();
+    await page.locator("#gr-reroll-btn").click();
+    await page.locator("#gr-rewrite-direct").click();
+    await until(() => !!pending, "rewrite with shared edits not sent");
+    const editedPrompt = calls.at(-1).messages[0].content;
+    checkLegacy(editedPrompt);
+    assert.match(editedPrompt, /一到关键对话就被电话或敲门声打断/);
+    assert.doesNotMatch(editedPrompt, /反复打断同一句对白/);
+    await pending.fulfill({ contentType: "application/json", body: JSON.stringify({ choices: [{ message: {
+      content: "<novel_content>灯亮了。</novel_content><novel_summary>灯亮了。</novel_summary>"
+    }, finish_reason: "stop" }] }) });
+    pending = null;
+    await until(async () => (await story()).chapters.at(-1).content === "灯亮了。" && !await page.locator("#gr-generate-btn").isDisabled(), "rewrite did not commit");
+    const beforeStalePreview = (await story()).chapters.length;
+    await page.locator("#gr-input-preview-open").click();
+    await page.locator("#gr-input-preview-send:enabled").waitFor();
+    await page.evaluate(async () => {
+      const row = await window.db.globalSettings.get("grWritingPreferences");
+      row.entries.push({ id: "other-tab", kind: "avoid", text: "其他窗口新加的偏好", origins: [] });
+      await window.db.globalSettings.put(row);
+    });
+    await page.locator("#gr-input-preview-send").click();
+    await until(() => alerts.length, "stale preferences did not cancel preview");
+    assert.match(alerts.pop(), /通用写作偏好已变化/);
+    await until(async () => !await page.locator("#gr-generate-btn").isDisabled(), "stale preview blocked generation");
+    assert.equal(calls.length, 7);
+    assert.equal((await story()).chapters.length, beforeStalePreview);
     await page.context().setOffline(true);
     while ((await story()).chapters.length) {
       await catalog(); await page.locator(".gr-catalog-delete").last().click(); await page.waitForSelector("#gr-chapter-delete-modal.visible"); await page.locator("#gr-delete-chapter-confirm").click(); await page.waitForSelector("#gr-chapter-delete-modal.visible", { state: "hidden" });
     }
     assert.equal((await story()).lastGeneration, null); assert.equal(await page.locator("#gr-chapter-tools").isVisible(), false);
     assert.equal(await page.locator(".gr-sidebar-item").count(), 0); assert.match(await page.locator("#gr-reader-content").textContent(), /故事尚未开始/);
-    assert.equal(calls.length, 5); assert.deepEqual(errors, []); assert.deepEqual(alerts, []);
-    console.log("PASS: mobile chapter editing/deletion/count persistence, literal safe prose, local title extraction, stale-summary exclusion, actual generated title validation, busy/conflict guards, retained later chapters and offline empty-book deletion without extra API calls");
+    assert.equal(calls.length, 7); assert.deepEqual(errors, []); assert.deepEqual(alerts, []);
+    console.log("PASS: mobile chapter editing/deletion, local titles, stale-summary and conflict guards, shared writing preference migration and edits, preview parity, opening/rewrite/branch prompts, local source isolation and no extra API calls");
   } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
