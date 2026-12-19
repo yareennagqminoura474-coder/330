@@ -250,7 +250,7 @@
     }
   }
 
-  function readSpaces() {
+  function readSpaces(strict = false) {
     try {
       const saved = JSON.parse(localStorage.getItem(SPACES_KEY) || "null");
       const valid = Array.isArray(saved)
@@ -263,6 +263,9 @@
               space.name.trim(),
           )
         : [];
+      if (strict && saved !== null && (!Array.isArray(saved) || valid.length !== saved.length ||
+          new Set(valid.map(space => space.id)).size !== valid.length))
+        throw new Error("空间列表有误");
       const spaces = [
         DEFAULT_SPACE,
         ...valid.filter((space) => space.id !== DEFAULT_SPACE.id),
@@ -270,6 +273,7 @@
       // Reading the list must not require a write (localStorage may be full).
       return spaces;
     } catch {
+      if (strict) throw new Error("无法完整读取本机空间列表。已停止备份操作，以免遗漏空间。");
       return [DEFAULT_SPACE];
     }
   }
@@ -290,6 +294,44 @@
     if (!baseName) throw new Error("当前空间数据库尚未准备好，请稍后再试。");
     return spaceId === "default" ? baseName : `${baseName}__space_${spaceId}`;
   }
+
+  // Backup works on the actual databases. Never redirect the active facade or
+  // run the old per-space settings migration while walking inactive spaces.
+  const backup = Object.freeze({
+    list() {
+      const result = readSpaces(true);
+      if (!sharedDb || !activePersonaDb || !result.some(space => space.id === activeSpaceId))
+        throw new Error("当前空间尚未就绪，请重新打开应用。");
+      return result.map(({ id, name }) => ({ id, name }));
+    },
+    tables(personal) {
+      return sharedDb.tables.filter(table => PERSONA_TABLES.has(table.name) === personal);
+    },
+    async withDatabase(id, create, work) {
+      if (id === DEFAULT_SPACE.id) return work(sharedDb);
+      if (id === activeSpaceId) return work(activePersonaDb);
+      if (!/^[a-zA-Z0-9_-]+$/.test(id)) throw new Error("空间编号无效。");
+      if (!create && !(await window.Dexie.exists(databaseNameFor(id)))) return work(null);
+      const { db } = await openPersonaDatabase(id);
+      try { return await work(db); }
+      finally { db.close(); }
+    },
+    register({ id, name }) {
+      const entries = readSpaces(true);
+      if (entries.some(space => space.id === id)) return;
+      if (!/^[a-zA-Z0-9_-]+$/.test(id) || typeof name !== "string" || !name.trim())
+        throw new Error("无法恢复无效的空间。");
+      const before = localStorage.getItem(SPACES_KEY);
+      const after = JSON.stringify([...entries, { id, name }]);
+      try { localStorage.setItem(SPACES_KEY, after); }
+      catch { throw new Error("无法保存空间列表，请检查本机存储空间。"); }
+      return () => {
+        if (localStorage.getItem(SPACES_KEY) !== after) return;
+        if (before === null) localStorage.removeItem(SPACES_KEY);
+        else localStorage.setItem(SPACES_KEY, before);
+      };
+    },
+  });
 
   function cloneRecord(value) {
     return typeof structuredClone === "function"
@@ -815,6 +857,7 @@
   });
 
   window.EPhoneSpaces = {
+    backup,
     bindDatabases,
     copyChatData,
     copyNpcData,

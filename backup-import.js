@@ -29,6 +29,8 @@
 
     if (!window.JSZip) throw new Error("ZIP 读取组件暂未加载，请联网刷新后重试。");
     const archive = await window.JSZip.loadAsync(await file.arrayBuffer());
+    const manifest = archive.file("manifest.json");
+    if (manifest) return { backup: JSON.parse(await manifest.async("string")), manifest: archive };
     const parts = Object.values(archive.files).flatMap(entry => {
       const match = !entry.dir && /(?:^|\/)slice_([1-9]\d*)\.json$/i.exec(entry.name);
       return match ? [{ entry, index: Number(match[1]) }] : [];
