@@ -5113,6 +5113,29 @@
             -webkit-box-orient: vertical;
             overflow: hidden;
         }
+#world-book-content-container .world-book-export-single {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    margin: auto -6px -9px;
+    padding: 8px 0;
+    min-height: 42px;
+    border: 0;
+    border-top: 1px solid var(--border-color);
+    background: transparent;
+    color: var(--accent-color);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.4;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+#world-book-content-container .world-book-export-single:active,
+#world-book-content-container .world-book-export-single:disabled {
+    opacity: .55;
+}
         #rendering-rules-screen {
             background-color: #f0f2f5;
             display: flex; 
@@ -14884,7 +14907,7 @@ details.grc-entry[open] > summary::after { transform: rotate(135deg); }
     border-radius: 50%; font: 700 1.42em/1 KaiTi,serif;
     color: #bc2017; opacity: .5; mix-blend-mode: multiply;
 }
-.grc-campus { margin: 8px -7% 6px; aspect-ratio: 640/146; background: url("./novel-campus.svg?v=1.7.179") center bottom / contain no-repeat; opacity: .77; }
+.grc-campus { margin: 8px -7% 6px; aspect-ratio: 640/146; background: url("./novel-campus.svg?v=1.7.180") center bottom / contain no-repeat; opacity: .77; }
 #phone-screen.dark-mode .gr-card-letter { filter: brightness(.88); }
 .gr-story-card .grc-story-paragraph { margin: .55em 0; }
 .gr-story-card .grc-story-meta { color: var(--sub); font-size: .86em; font-weight: 400; }

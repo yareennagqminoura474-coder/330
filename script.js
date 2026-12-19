@@ -15253,13 +15253,10 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
           _0x4b8167[_0x3e5847(0xfd7)][_0x3e5847(0x1833)]() !== "" &&
           (_0x35f801 = _0x4b8167["content"]);
       const _0x5e2554 = document[_0x3e5847(0x139f)]("div");
-      ((_0x5e2554[_0x3e5847(0xf4)] = _0x3e5847(0x176)),
-        (_0x5e2554[_0x3e5847(0x1bf6)] =
-          "\x0a\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20<div\x20class=\x22card-title\x22>" +
-          _0x4b8167["name"] +
-          _0x3e5847(0x17a1) +
-          _0x35f801 +
-          _0x3e5847(0x445)));
+      _0x5e2554.className = "world-book-card";
+      _0x5e2554.innerHTML = '<div class="card-title"></div><div class="card-content-preview"></div>';
+      _0x5e2554.querySelector(".card-title").textContent = _0x4b8167.name;
+      _0x5e2554.querySelector(".card-content-preview").textContent = _0x35f801;
       const _0x4ead59 = () => _0x42a98d(_0x4b8167["id"]),
         _0x80d755 = async () => {
           const _0x2b4dd3 = _0x3e5847,
@@ -15278,6 +15275,11 @@ document["addEventListener"](_0xca61b6(0xc5a), () => {
       (_0x5e2554[_0x3e5847(0x111e)]("click", _0x4ead59),
         _0x100ddd(_0x5e2554, _0x80d755));
       const _0x1d4f8a = _0x5e2554[_0x3e5847(0x186d)](!![]);
+      if (window.EPhoneWorldBookExport) {
+        for (const card of [_0x5e2554, _0x1d4f8a]) {
+          card.appendChild(window.EPhoneWorldBookExport.createButton(_0x4b8167));
+        }
+      }
       (_0x1d4f8a["addEventListener"]("click", _0x4ead59),
         _0x100ddd(_0x1d4f8a, _0x80d755),
         _0x49a26e["appendChild"](_0x1d4f8a));
